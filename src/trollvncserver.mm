@@ -28,6 +28,7 @@
 #import <cstdio>
 #import <cstdlib>
 #import <cstring>
+#import <dlfcn.h>
 #import <errno.h>
 #import <fcntl.h>
 #import <mach-o/dyld.h>
@@ -3698,6 +3699,214 @@ NS_INLINE void setupAlphaCursor(rfbScreenInfoPtr screen, int mode) {
     c->cleanupMask = TRUE;
 }
 
+#pragma mark - Door Check (YKK AP SmartControlKey, on-device)
+
+// Weekday-morning entrance-door check, entirely on this device: wake/unlock,
+// launch the YKK AP "SmartControlKey" app, read the lock-state icon color
+// from the captured screen (green padlock = locked, red open padlock =
+// unlocked), and send a Telegram alert only when unlocked or unreadable.
+// Settings (com.82flex.trollvnc domain): DoorCheckEnabled (bool),
+// DoorCheckHour / DoorCheckMinute (default 9:00), DoorCheckTestRequest
+// (timestamp, set by the settings UI "Run Door Check Now" button).
+// The phone must be paired with the door and within Bluetooth range, and
+// must not require a passcode/biometric prompt to open the app.
+
+static BOOL gDoorCheckRunning = NO;
+static double gDoorCheckLastTestHandled = 0;
+
+static BOOL tvLaunchAppByBundleId(NSString *bundleId) {
+    // SpringBoardServices is a private framework; resolve at runtime.
+    static int (*sLaunch)(CFStringRef, CFURLRef, CFDictionaryRef, CFDictionaryRef, BOOL) = NULL;
+    static CFStringRef sUnlockKey = NULL;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        void *handle = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices",
+                              RTLD_LAZY);
+        if (handle) {
+            sLaunch = (int (*)(CFStringRef, CFURLRef, CFDictionaryRef, CFDictionaryRef, BOOL))dlsym(
+                handle, "SBSLaunchApplicationWithIdentifierAndURLAndLaunchOptions");
+            CFStringRef *keyPtr = (CFStringRef *)dlsym(handle, "SBSApplicationLaunchOptionUnlockDeviceKey");
+            if (keyPtr)
+                sUnlockKey = *keyPtr;
+        }
+    });
+    if (!sLaunch) {
+        TVLog(@"DoorCheck: SpringBoardServices launch function unavailable");
+        return NO;
+    }
+    NSDictionary *options = sUnlockKey ? @{(__bridge NSString *)sUnlockKey : @YES} : @{};
+    int rc = sLaunch((__bridge CFStringRef)bundleId, NULL, NULL, (__bridge CFDictionaryRef)options, NO);
+    TVLog(@"DoorCheck: launch %@ rc=%d", bundleId, rc);
+    return rc == 0;
+}
+
+// Counts green vs red pixels in the lock-icon region of a BGRA frame.
+// Returns 1 = locked (green), -1 = unlocked (red), 0 = unreadable.
+static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_t bytesPerRow) {
+    if (!buf || width <= 0 || height <= 0 || height < width)
+        return 0; // portrait only
+    // Sanity: the app header (top band) is YKK blue. If it is not on
+    // screen (lock screen, another app, dialog), do not guess.
+    long blue = 0, sampled = 0;
+    for (int y = (int)(height * 0.03); y < (int)(height * 0.11); y += 4) {
+        for (int x = (int)(width * 0.30); x < (int)(width * 0.70); x += 4) {
+            const uint8_t *p = buf + (size_t)y * bytesPerRow + (size_t)x * 4; // B,G,R,A
+            sampled++;
+            if (p[0] > 100 && p[0] > p[2] + 40)
+                blue++;
+        }
+    }
+    if (sampled == 0 || blue < sampled / 2)
+        return 0;
+    // Lock icon sits at the left of the white card below the header.
+    long green = 0, red = 0;
+    for (int y = (int)(height * 0.14); y < (int)(height * 0.27); y += 2) {
+        for (int x = (int)(width * 0.03); x < (int)(width * 0.22); x += 2) {
+            const uint8_t *p = buf + (size_t)y * bytesPerRow + (size_t)x * 4; // B,G,R,A
+            int b = p[0], g = p[1], r = p[2];
+            if (g > 100 && g > r + 40 && g >= b)
+                green++;
+            else if (r > 120 && r > g + 60)
+                red++;
+        }
+    }
+    TVLog(@"DoorCheck: icon pixels green=%ld red=%ld", green, red);
+    if (green > 200 && green > red * 3)
+        return 1;
+    if (red > 200 && red > green * 3)
+        return -1;
+    return 0;
+}
+
+static void tvDoorCheckFinish(int state, BOOL isTest) {
+    gDoorCheckRunning = NO;
+    // Re-lock the screen; the check woke the device.
+    [[STHIDEventGenerator sharedGenerator] hardwareLock];
+    if (state == 1) {
+        TVLog(@"DoorCheck: door is locked");
+        if (isTest)
+            tvTelegramNotify(@"TrollVNC: 玄関ドア確認テスト。施錠されています。", nil);
+    } else if (state == -1) {
+        TVLog(@"DoorCheck: door is UNLOCKED");
+        tvTelegramNotify(@"TrollVNC: 玄関ドアが解錠されています。確認してください。", nil);
+    } else {
+        TVLog(@"DoorCheck: could not read door state");
+        tvTelegramNotify(@"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。iPhone 8の画面とYKKアプリを確認してください。",
+                         nil);
+    }
+}
+
+static void tvRunDoorCheck(BOOL isTest) {
+    if (gDoorCheckRunning)
+        return;
+    gDoorCheckRunning = YES;
+    tvReloadSecurityPrefs();
+    TVLog(@"DoorCheck: starting (test=%@)", isTest ? @"YES" : @"NO");
+
+    [[STHIDEventGenerator sharedGenerator] hardwareUnlock];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!tvLaunchAppByBundleId(@"com.ykkap.SmartControlKey")) {
+            tvDoorCheckFinish(0, isTest);
+            return;
+        }
+        // Give the app time to foreground and refresh the lock state
+        // over Bluetooth before reading the screen.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            __block BOOL handled = NO;
+            void (^grab)(CMSampleBufferRef) = ^(CMSampleBufferRef sampleBuffer) {
+                if (handled)
+                    return;
+                handled = YES;
+                int state = 0;
+                CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sampleBuffer);
+                if (pb && CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
+                    state = tvDoorStateFromFrame((const uint8_t *)CVPixelBufferGetBaseAddress(pb),
+                                                 (int)CVPixelBufferGetWidth(pb), (int)CVPixelBufferGetHeight(pb),
+                                                 CVPixelBufferGetBytesPerRow(pb));
+                    CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+                }
+                // Restore the normal capture state for VNC clients.
+                if (gClientCount > 0 && gFrameHandler) {
+                    [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:gFrameHandler];
+                } else {
+                    [[ScreenCapturer sharedCapturer] endCapture];
+                    gIsCaptureStarted = NO;
+                }
+                tvDoorCheckFinish(state, isTest);
+            };
+            [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:grab];
+            // Fail safe: if no frame arrives, report unreadable.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (!handled) {
+                    handled = YES;
+                    if (gClientCount == 0) {
+                        [[ScreenCapturer sharedCapturer] endCapture];
+                        gIsCaptureStarted = NO;
+                    } else if (gFrameHandler) {
+                        [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:gFrameHandler];
+                    }
+                    tvDoorCheckFinish(0, isTest);
+                }
+            });
+        });
+    });
+}
+
+static void tvDoorCheckTick(void) {
+    NSDictionary *prefs = tvLoadDefaultsDict();
+
+    // Manual test request from the settings UI.
+    double testReq = [prefs[@"DoorCheckTestRequest"] doubleValue];
+    if (testReq > gDoorCheckLastTestHandled) {
+        gDoorCheckLastTestHandled = testReq;
+        if (testReq > [[NSDate date] timeIntervalSince1970] - 300)
+            tvRunDoorCheck(YES);
+        return;
+    }
+
+    if (![prefs[@"DoorCheckEnabled"] boolValue])
+        return;
+    int hour = prefs[@"DoorCheckHour"] ? [prefs[@"DoorCheckHour"] intValue] : 9;
+    int minute = prefs[@"DoorCheckMinute"] ? [prefs[@"DoorCheckMinute"] intValue] : 0;
+
+    NSCalendar *cal = [NSCalendar currentCalendar];
+    NSDate *now = [NSDate date];
+    NSDateComponents *c = [cal components:(NSCalendarUnitWeekday | NSCalendarUnitHour | NSCalendarUnitMinute)
+                                 fromDate:now];
+    if (c.weekday < 2 || c.weekday > 6)
+        return; // weekdays only (Mon=2 ... Fri=6)
+    int nowMin = (int)c.hour * 60 + (int)c.minute;
+    int targetMin = hour * 60 + minute;
+    if (nowMin < targetMin || nowMin >= targetMin + 60)
+        return; // run once within the hour after the target time
+
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.dateFormat = @"yyyy-MM-dd";
+    NSString *today = [fmt stringFromDate:now];
+    if ([prefs[@"DoorCheckLastRun"] isEqualToString:today])
+        return;
+    CFPreferencesSetAppValue(CFSTR("DoorCheckLastRun"), (__bridge CFStringRef)today,
+                             CFSTR("com.82flex.trollvnc"));
+    CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    tvRunDoorCheck(NO);
+}
+
+static void tvStartDoorCheckTimer(void) {
+    static dispatch_source_t timer = NULL;
+    if (timer)
+        return;
+    // Baseline: ignore test requests from before this process started.
+    gDoorCheckLastTestHandled = [tvLoadDefaultsDict()[@"DoorCheckTestRequest"] doubleValue];
+    timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 30 * NSEC_PER_SEC,
+                              5 * NSEC_PER_SEC);
+    dispatch_source_set_event_handler(timer, ^{
+        tvDoorCheckTick();
+    });
+    dispatch_resume(timer);
+    TVLog(@"DoorCheck: timer started");
+}
+
 #pragma mark - Setups (Native)
 
 static void prepareClipboardManager(void) {
@@ -4445,6 +4654,7 @@ int main(int argc, const char *argv[]) {
         installTerminationHandlers();
 
         tvStartControlSocketIfNeeded();
+        tvStartDoorCheckTimer();
     }
 
     CFRunLoopRun();

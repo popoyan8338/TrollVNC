@@ -219,6 +219,35 @@
 			<string>unblockAllIPs</string>
 		</dict>
 
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Door Check</string>
+			<key>footerText</key>
+			<string>On weekday mornings at 9:00, this device wakes, opens the YKK AP SmartControlKey app, and checks the entrance door lock state on screen. A Telegram alert is sent only when the door is unlocked or the state cannot be read. The device must be paired with the door, within Bluetooth range, and able to open the app without a passcode or biometric prompt.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckEnabled</string>
+			<key>label</key>
+			<string>Weekday 9:00 Door Check</string>
+			<key>default</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Run Door Check Now</string>
+			<key>action</key>
+			<string>runDoorCheckNow</string>
+		</dict>
+
 		<!-- Clipboard Sync -->
 		<dict>
 			<key>cell</key>

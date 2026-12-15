@@ -866,6 +866,17 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (void)runDoorCheckNow {
+    [self.view endEditing:YES];
+    CFPreferencesSetAppValue(CFSTR("DoorCheckTestRequest"),
+                             (__bridge CFNumberRef) @([[NSDate date] timeIntervalSince1970]),
+                             CFSTR("com.82flex.trollvnc"));
+    CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    [self tvncShowAlertWithTitle:@"Door Check"
+                         message:@"The check will run within 30 seconds. The screen will wake, open the "
+                                 @"SmartControlKey app, and lock again. The result is sent via Telegram."];
+}
+
 - (void)resetDefaults {
     NSString *title = NSLocalizedStringFromTableInBundle(@"Reset to Defaults", @"Localizable", self.bundle, nil);
     NSString *message = NSLocalizedStringFromTableInBundle(
