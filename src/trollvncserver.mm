@@ -3811,7 +3811,7 @@ static void tvRunDoorCheck(BOOL isTest) {
         }
         // Give the app time to foreground and refresh the lock state
         // over Bluetooth before reading the screen.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             __block BOOL handled = NO;
             void (^grab)(CMSampleBufferRef) = ^(CMSampleBufferRef sampleBuffer) {
                 if (handled)
