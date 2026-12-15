@@ -129,8 +129,16 @@ static int gRepeaterId = 12345679;
 static BOOL gUserClientNotifsEnabled = YES;
 static BOOL gUserSingleNotifsEnabled = YES;
 
-// Blocked hosts (temporary blacklist)
+// Blocked hosts (persisted in the com.82flex.trollvnc defaults domain
+// under BlockedIPs, so blocks survive service/device restarts)
 static NSMutableSet<NSString *> *gBlockedHosts = nil;
+
+// IP allowlist + Telegram alerts (see the Security section below)
+static NSSet<NSString *> *gAllowedIPs = nil; // empty/nil = restriction off
+static NSString *gTelegramBotToken = nil;
+static NSString *gTelegramChatId = nil;
+static NSMutableDictionary<NSString *, NSNumber *> *gAuthFailCounts = nil;
+static NSMutableDictionary<NSString *, NSDate *> *gTelegramLastSentAt = nil;
 
 typedef NS_ENUM(uint8_t, TVBindHostKind) {
     kTVBindHostKindNone = 0,
@@ -268,6 +276,216 @@ static NSBundle *tvLocalizationBundle(void) {
         sBundle = resBundle;
     });
     return sBundle;
+}
+
+#pragma mark - Security (IP allowlist, persistent blocklist, Telegram alerts)
+
+// Settings live in the com.82flex.trollvnc defaults domain (written by the
+// settings UI): AllowedIPs (string, comma/space separated), TelegramBotToken,
+// TelegramChatId, and BlockedIPs (array, maintained by this server and
+// cleared from the settings UI on the device). They are re-read on every
+// connection attempt, so changes apply without restarting the service.
+
+static NSString *tvNormalizeIP(NSString *host) {
+    if (!host)
+        return @"";
+    NSString *s = [[host stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+        lowercaseString];
+    if ([s hasPrefix:@"::ffff:"])
+        s = [s substringFromIndex:7];
+    NSRange pct = [s rangeOfString:@"%"];
+    if (pct.location != NSNotFound)
+        s = [s substringToIndex:pct.location];
+    return s;
+}
+
+static BOOL tvIsLoopbackIP(NSString *ip) {
+    return [ip isEqualToString:@"::1"] || [ip hasPrefix:@"127."];
+}
+
+static NSDictionary *tvLoadDefaultsDict(void) {
+    NSDictionary *dict =
+        [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.82flex.trollvnc.plist"];
+    if (!dict)
+        dict = [[NSUserDefaults standardUserDefaults] persistentDomainForName:@"com.82flex.trollvnc"];
+    return dict;
+}
+
+static void tvReloadSecurityPrefs(void) {
+    NSDictionary *prefs = nil;
+    NSString *presetPath = [tvResourceBundle() pathForResource:@"Managed" ofType:@"plist"];
+    if (presetPath)
+        prefs = [NSDictionary dictionaryWithContentsOfFile:presetPath];
+    NSDictionary *defaults = tvLoadDefaultsDict();
+    if (!prefs)
+        prefs = defaults;
+
+    NSMutableSet<NSString *> *allowed = [NSMutableSet set];
+    id allowedVal = [prefs objectForKey:@"AllowedIPs"];
+    NSArray<NSString *> *parts = nil;
+    if ([allowedVal isKindOfClass:[NSString class]]) {
+        parts = [allowedVal componentsSeparatedByCharactersInSet:
+                               [NSCharacterSet characterSetWithCharactersInString:@",; \t\r\n"]];
+    } else if ([allowedVal isKindOfClass:[NSArray class]]) {
+        parts = allowedVal;
+    }
+    for (id part in parts) {
+        if ([part isKindOfClass:[NSString class]]) {
+            NSString *ip = tvNormalizeIP(part);
+            if (ip.length)
+                [allowed addObject:ip];
+        }
+    }
+
+    NSString *token = [prefs objectForKey:@"TelegramBotToken"];
+    NSString *chatId = [prefs objectForKey:@"TelegramChatId"];
+    if (![token isKindOfClass:[NSString class]])
+        token = nil;
+    if ([chatId isKindOfClass:[NSNumber class]])
+        chatId = [(NSNumber *)chatId stringValue];
+    if (![chatId isKindOfClass:[NSString class]])
+        chatId = nil;
+
+    // The blocklist always comes from the defaults domain (not a managed
+    // preset), so the on-device unblock action takes effect here.
+    NSMutableSet<NSString *> *blocked = [NSMutableSet set];
+    id blockedVal = [defaults objectForKey:@"BlockedIPs"];
+    if ([blockedVal isKindOfClass:[NSArray class]]) {
+        for (id part in (NSArray *)blockedVal) {
+            if ([part isKindOfClass:[NSString class]]) {
+                NSString *ip = tvNormalizeIP(part);
+                if (ip.length)
+                    [blocked addObject:ip];
+            }
+        }
+    }
+
+    @synchronized([NSNull null]) {
+        gAllowedIPs = [allowed copy];
+        gTelegramBotToken = [token copy];
+        gTelegramChatId = [chatId copy];
+        gBlockedHosts = blocked;
+        if (!gAuthFailCounts)
+            gAuthFailCounts = [[NSMutableDictionary alloc] init];
+        if (!gTelegramLastSentAt)
+            gTelegramLastSentAt = [[NSMutableDictionary alloc] init];
+    }
+}
+
+static void tvPersistBlockedIPs(void) {
+    NSArray<NSString *> *list = nil;
+    @synchronized([NSNull null]) {
+        list = gBlockedHosts ? [gBlockedHosts allObjects] : @[];
+    }
+    CFPreferencesSetAppValue(CFSTR("BlockedIPs"), (__bridge CFArrayRef)list, CFSTR("com.82flex.trollvnc"));
+    CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+}
+
+// Fire-and-forget Telegram alert. A send failure never affects blocking.
+// throttleKey (optional) limits repeats of the same alert to once a minute.
+static void tvTelegramNotify(NSString *text, NSString *throttleKey) {
+    NSString *token = nil;
+    NSString *chatId = nil;
+    @synchronized([NSNull null]) {
+        token = gTelegramBotToken;
+        chatId = gTelegramChatId;
+        if (throttleKey) {
+            NSDate *last = gTelegramLastSentAt[throttleKey];
+            if (last && [[NSDate date] timeIntervalSinceDate:last] < 60.0)
+                return;
+            gTelegramLastSentAt[throttleKey] = [NSDate date];
+        }
+    }
+    if (!token.length || !chatId.length) {
+        TVLog(@"Telegram alert skipped (not configured): %@", text);
+        return;
+    }
+    NSString *urlStr = [NSString stringWithFormat:@"https://api.telegram.org/bot%@/sendMessage", token];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlStr]];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 15.0;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{@"chat_id" : chatId, @"text" : text} options:0 error:nil];
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession]
+        dataTaskWithRequest:req
+          completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+              if (error) {
+                  // Never log the request URL: it contains the bot token.
+                  TVLog(@"Telegram alert failed: %@ (%ld)", error.domain, (long)error.code);
+              } else {
+                  TVLog(@"Telegram alert sent (HTTP %ld)",
+                        (long)[(NSHTTPURLResponse *)response statusCode]);
+              }
+          }];
+    [task resume];
+}
+
+typedef NS_ENUM(NSInteger, TVIPAccess) {
+    TVIPAccessAllowed = 0,
+    TVIPAccessBlocked,
+    TVIPAccessNotAllowed,
+};
+
+// Reloads settings, then decides whether this source IP may connect.
+// Applies to both plain VNC clients and Safari/noVNC (WebSocket) clients,
+// which both reach the server through newClientHook/passwordCheck.
+static TVIPAccess tvCheckIPAccess(NSString *host) {
+    NSString *ip = tvNormalizeIP(host);
+    tvReloadSecurityPrefs();
+    if (tvIsLoopbackIP(ip))
+        return TVIPAccessAllowed;
+    @synchronized([NSNull null]) {
+        if ([gBlockedHosts containsObject:ip])
+            return TVIPAccessBlocked;
+        if (gAllowedIPs.count > 0 && ![gAllowedIPs containsObject:ip])
+            return TVIPAccessNotAllowed;
+    }
+    return TVIPAccessAllowed;
+}
+
+static void tvBlockIP(NSString *host) {
+    NSString *ip = tvNormalizeIP(host);
+    if (!ip.length)
+        return;
+    @synchronized([NSNull null]) {
+        if (!gBlockedHosts)
+            gBlockedHosts = [[NSMutableSet alloc] init];
+        [gBlockedHosts addObject:ip];
+    }
+    tvPersistBlockedIPs();
+    TVLog(@"Blocked IP (persisted): %@", ip);
+}
+
+// Records one password-authentication result for the source IP.
+// Five consecutive failures block the IP persistently; success resets.
+static void tvRecordAuthResult(NSString *host, BOOL success) {
+    NSString *ip = tvNormalizeIP(host);
+    if (!ip.length || tvIsLoopbackIP(ip))
+        return;
+    if (success) {
+        @synchronized([NSNull null]) {
+            [gAuthFailCounts removeObjectForKey:ip];
+        }
+        return;
+    }
+    NSInteger count = 0;
+    @synchronized([NSNull null]) {
+        if (!gAuthFailCounts)
+            gAuthFailCounts = [[NSMutableDictionary alloc] init];
+        count = gAuthFailCounts[ip].integerValue + 1;
+        gAuthFailCounts[ip] = @(count);
+    }
+    TVLog(@"Password authentication failed from %@ (%ld consecutive)", ip, (long)count);
+    tvTelegramNotify([NSString stringWithFormat:@"TrollVNC: パスワード認証に失敗しました。接続元IP: %@（連続%ld回目）",
+                                                ip, (long)count],
+                     nil);
+    if (count >= 5) {
+        tvBlockIP(ip);
+        tvTelegramNotify([NSString stringWithFormat:@"TrollVNC: 認証失敗が連続5回に達したため、接続元IP %@ をブロックしました。"
+                                                    @"解除はiPhone本体のTrollVNC設定から行ってください。",
+                                                    ip],
+                         nil);
+    }
 }
 
 #pragma mark - Command-Line Parsing
@@ -837,6 +1055,11 @@ static void parseDaemonOptions(void) {
     NSString *certStr = gSslCertPath ? [NSString stringWithUTF8String:gSslCertPath] : nil;
     NSString *keyStr = gSslKeyPath ? [NSString stringWithUTF8String:gSslKeyPath] : nil;
     [cfg appendFormat:@"dir=%@ cert=%@ key=%@", dirStr, certStr, keyStr];
+
+    tvReloadSecurityPrefs();
+    [cfg appendFormat:@"allowedIPs=%lu blockedIPs=%lu telegram=%@ ", (unsigned long)gAllowedIPs.count,
+                      (unsigned long)gBlockedHosts.count,
+                      (gTelegramBotToken.length && gTelegramChatId.length) ? @"on" : @"off"];
 
     TVLog(@"%@", cfg);
     TVLog(@"-daemon: preferences applied (domain=com.82flex.trollvnc)");
@@ -2883,14 +3106,8 @@ static BOOL tvDisconnectClientById(NSString *cid, BOOL addToBlocklist) {
                     break;
                 }
 
-                if (!gBlockedHosts) {
-                    gBlockedHosts = [[NSMutableSet alloc] init];
-                }
-
-                @synchronized(gBlockedHosts) {
-                    [gBlockedHosts addObject:host];
-                }
-
+                tvReloadSecurityPrefs();
+                tvBlockIP(host);
                 TVLog(@"Blocked host: %@", host);
             } while (NO);
         }
@@ -3167,6 +3384,26 @@ static void clientGoneHook(rfbClientPtr cl) {
 }
 
 static enum rfbNewClientAction newClientHook(rfbClientPtr cl) {
+    // IP allowlist / persistent blocklist. Runs before authentication for
+    // both VNC clients and Safari/noVNC (WebSocket) clients.
+    NSString *remoteHost = (cl && cl->host) ? [NSString stringWithUTF8String:cl->host] : @"";
+    TVIPAccess access = tvCheckIPAccess(remoteHost);
+    if (access != TVIPAccessAllowed) {
+        NSString *ip = tvNormalizeIP(remoteHost);
+        if (access == TVIPAccessBlocked) {
+            TVLog(@"Refused connection from blocked IP: %@", ip);
+            tvTelegramNotify([NSString stringWithFormat:@"TrollVNC: ブロック中のIP %@ からの接続を拒否しました。", ip],
+                             [NSString stringWithFormat:@"blocked:%@", ip]);
+        } else {
+            // Refused immediately, but not added to the persistent blocklist:
+            // registering the IP later is enough to let it in.
+            TVLog(@"Refused connection from unregistered IP: %@", ip);
+            tvTelegramNotify([NSString stringWithFormat:@"TrollVNC: 未登録IP %@ からの接続をブロックしました。", ip],
+                             [NSString stringWithFormat:@"unregistered:%@", ip]);
+        }
+        return RFB_CLIENT_REFUSE;
+    }
+
     cl->clientGoneHook = clientGoneHook;
     if (!cl->viewOnly && gViewOnly)
         cl->viewOnly = TRUE;
@@ -3673,20 +3910,16 @@ static void setupRfbEventHandlers(void) {
 }
 
 static rfbBool tvCheckPasswordByList(rfbClientPtr cl, const char *passwd, int len) {
-    // Check if client host is blocked
-    if (gBlockedHosts && cl && cl->host) {
-        NSString *host = [NSString stringWithUTF8String:cl->host];
-        BOOL isBlocked = NO;
-        @synchronized(gBlockedHosts) {
-            isBlocked = [gBlockedHosts containsObject:host];
-        }
-        if (isBlocked) {
-            TVLog(@"Rejected connection from blocked host: %@", host);
-            return FALSE; // Reject authentication
-        }
+    // IP allowlist / persistent blocklist (also enforced in newClientHook;
+    // repeated here so no authentication path can bypass it)
+    NSString *host = (cl && cl->host) ? [NSString stringWithUTF8String:cl->host] : @"";
+    if (tvCheckIPAccess(host) != TVIPAccessAllowed) {
+        TVLog(@"Rejected authentication from %@ (blocked or unregistered IP)", tvNormalizeIP(host));
+        return FALSE;
     }
 
     rfbBool rc = rfbCheckPasswordByList(cl, passwd, len);
+    tvRecordAuthResult(host, rc ? YES : NO);
 
     TVClientState *st = tvGetClientState(cl);
     NSString *updateKey = nil;

@@ -153,6 +153,72 @@
 			<string>8 characters max.</string>
 		</dict>
 
+		<!-- Access Control / Telegram Alerts -->
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Access Control</string>
+			<key>footerText</key>
+			<string>Only the listed IP addresses may connect (VNC clients and Safari/noVNC alike). Separate multiple addresses with commas. Leave empty to disable the restriction. Loopback (127.0.0.1) is always allowed. Unregistered IPs are refused immediately and reported via Telegram. Five consecutive password failures block the source IP persistently (kept across restarts); unblock below on this device.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>AllowedIPs</string>
+			<key>label</key>
+			<string>Allowed IPs</string>
+			<key>placeholder</key>
+			<string>192.168.1.10, 192.168.1.11</string>
+			<key>noAutoCorrect</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSecureEditTextCell</string>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>TelegramBotToken</string>
+			<key>label</key>
+			<string>Telegram Bot Token</string>
+			<key>placeholder</key>
+			<string>123456:ABC-DEF...</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>TelegramChatId</string>
+			<key>label</key>
+			<string>Telegram Chat ID</string>
+			<key>placeholder</key>
+			<string>123456789</string>
+			<key>noAutoCorrect</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Send Test Notification</string>
+			<key>action</key>
+			<string>sendTelegramTest</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Unblock All IPs</string>
+			<key>action</key>
+			<string>unblockAllIPs</string>
+		</dict>
+
 		<!-- Clipboard Sync -->
 		<dict>
 			<key>cell</key>
@@ -764,7 +830,7 @@
 			<key>label</key>
 			<string></string>
 			<key>footerText</key>
-			<string>To unblock previously blocked clients, restart the VNC service. The temporary block list is cleared on service restart.</string>
+			<string>Blocked IPs are kept across service and device restarts. Use Unblock All IPs in Access Control above to clear them on this device.</string>
 		</dict>
 		<dict>
 			<key>cell</key>

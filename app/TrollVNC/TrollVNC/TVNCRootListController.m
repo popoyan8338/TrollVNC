@@ -782,6 +782,90 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+#pragma mark - Access Control / Telegram
+
+- (id)tvncSecurityPreferenceForKey:(NSString *)key {
+    [self.view endEditing:YES];
+    CFPropertyListRef value = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.82flex.trollvnc"));
+    return CFBridgingRelease(value);
+}
+
+- (void)tvncShowAlertWithTitle:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)sendTelegramTest {
+    NSString *token = [self tvncSecurityPreferenceForKey:@"TelegramBotToken"];
+    id chatIdValue = [self tvncSecurityPreferenceForKey:@"TelegramChatId"];
+    NSString *chatId = [chatIdValue isKindOfClass:[NSNumber class]] ? [chatIdValue stringValue] : chatIdValue;
+    if (![token isKindOfClass:[NSString class]] || !token.length || ![chatId isKindOfClass:[NSString class]] ||
+        !chatId.length) {
+        [self tvncShowAlertWithTitle:@"Telegram"
+                             message:@"Set both the Bot Token and Chat ID first."];
+        return;
+    }
+    NSString *urlStr = [NSString stringWithFormat:@"https://api.telegram.org/bot%@/sendMessage", token];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlStr]];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 15.0;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    req.HTTPBody = [NSJSONSerialization
+        dataWithJSONObject:@{@"chat_id" : chatId, @"text" : @"TrollVNC: テスト通知です。Telegram通知は正常に設定されています。"}
+                   options:0
+                     error:nil];
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession]
+        dataTaskWithRequest:req
+          completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+              dispatch_async(dispatch_get_main_queue(), ^{
+                  NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+                  if (!error && status == 200) {
+                      [weakSelf tvncShowAlertWithTitle:@"Telegram"
+                                               message:@"Test notification sent."];
+                  } else {
+                      // Never show the request URL: it contains the bot token.
+                      NSString *detail = error ? [NSString stringWithFormat:@"%@ (%ld)", error.domain, (long)error.code]
+                                               : [NSString stringWithFormat:@"HTTP %ld", (long)status];
+                      [weakSelf tvncShowAlertWithTitle:@"Telegram"
+                                               message:[NSString stringWithFormat:@"Failed to send: %@", detail]];
+                  }
+              });
+          }];
+    [task resume];
+}
+
+- (void)unblockAllIPs {
+    id blockedValue = [self tvncSecurityPreferenceForKey:@"BlockedIPs"];
+    NSArray *blocked = [blockedValue isKindOfClass:[NSArray class]] ? blockedValue : @[];
+    if (!blocked.count) {
+        [self tvncShowAlertWithTitle:@"Access Control" message:@"No IPs are currently blocked."];
+        return;
+    }
+    NSString *message = [NSString stringWithFormat:@"Unblock %lu IP(s)?\n%@",
+                                                   (unsigned long)blocked.count,
+                                                   [blocked componentsJoinedByString:@"\n"]];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Unblock All IPs"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Unblock"
+                                              style:UIAlertActionStyleDestructive
+                                            handler:^(UIAlertAction *_Nonnull action) {
+                                                CFPreferencesSetAppValue(CFSTR("BlockedIPs"),
+                                                                         (__bridge CFArrayRef) @[],
+                                                                         CFSTR("com.82flex.trollvnc"));
+                                                CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+                                                [weakSelf tvncShowAlertWithTitle:@"Access Control"
+                                                                         message:@"All IPs unblocked."];
+                                            }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)resetDefaults {
     NSString *title = NSLocalizedStringFromTableInBundle(@"Reset to Defaults", @"Localizable", self.bundle, nil);
     NSString *message = NSLocalizedStringFromTableInBundle(
