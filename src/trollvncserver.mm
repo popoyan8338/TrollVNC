@@ -3904,6 +3904,8 @@ static void tvDoorCheckTick(void) {
 
 static void tvMonitorTick(void);
 
+static void tvMonitorTick(void);
+
 static void tvStartDoorCheckTimer(void) {
     static dispatch_source_t timer = NULL;
     if (timer)
@@ -3958,10 +3960,10 @@ static BOOL tvPowerState(int *levelOut) {
             if (!desc)
                 continue;
             NSDictionary *d = (__bridge NSDictionary *)desc;
-            if ([d[@kIOPSPowerSourceStateKey] isEqualToString:@kIOPSACPowerValue])
+            if ([d[(__bridge NSString *)kIOPSPowerSourceStateKey] isEqualToString:(__bridge NSString *)kIOPSACPowerValue])
                 onAC = YES;
-            NSNumber *cur = d[@kIOPSCurrentCapacityKey];
-            NSNumber *max = d[@kIOPSMaxCapacityKey];
+            NSNumber *cur = d[(__bridge NSString *)kIOPSCurrentCapacityKey];
+            NSNumber *max = d[(__bridge NSString *)kIOPSMaxCapacityKey];
             if (cur && max && max.intValue > 0 && levelOut)
                 *levelOut = (int)lround(100.0 * cur.doubleValue / max.doubleValue);
         }
