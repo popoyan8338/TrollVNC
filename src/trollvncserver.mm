@@ -29,6 +29,9 @@
 #import <cstdlib>
 #import <cstring>
 #import <dlfcn.h>
+#import <AVFoundation/AVFoundation.h>
+#import <IOKit/ps/IOPowerSources.h>
+#import <IOKit/ps/IOPSKeys.h>
 #import <errno.h>
 #import <fcntl.h>
 #import <mach-o/dyld.h>
@@ -3873,8 +3876,16 @@ static void tvDoorCheckTick(void) {
     NSDate *now = [NSDate date];
     NSDateComponents *c = [cal components:(NSCalendarUnitWeekday | NSCalendarUnitHour | NSCalendarUnitMinute)
                                  fromDate:now];
-    if (c.weekday < 2 || c.weekday > 6)
-        return; // weekdays only (Mon=2 ... Fri=6)
+    // Weekday selection (Sun=1 ... Sat=7); default Mon-Fri when unset.
+    static NSString *const dayKeys[] = {@"DoorCheckSun", @"DoorCheckMon", @"DoorCheckTue", @"DoorCheckWed",
+                                        @"DoorCheckThu", @"DoorCheckFri", @"DoorCheckSat"};
+    BOOL anyDayKey = NO;
+    for (int i = 0; i < 7; i++)
+        if (prefs[dayKeys[i]])
+            anyDayKey = YES;
+    BOOL dayEnabled = anyDayKey ? [prefs[dayKeys[c.weekday - 1]] boolValue] : (c.weekday >= 2 && c.weekday <= 6);
+    if (!dayEnabled)
+        return;
     int nowMin = (int)c.hour * 60 + (int)c.minute;
     int targetMin = hour * 60 + minute;
     if (nowMin < targetMin || nowMin >= targetMin + 60)
@@ -3898,13 +3909,265 @@ static void tvStartDoorCheckTimer(void) {
     // Baseline: ignore test requests from before this process started.
     gDoorCheckLastTestHandled = [tvLoadDefaultsDict()[@"DoorCheckTestRequest"] doubleValue];
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 30 * NSEC_PER_SEC,
-                              5 * NSEC_PER_SEC);
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 5 * NSEC_PER_SEC,
+                              2 * NSEC_PER_SEC);
     dispatch_source_set_event_handler(timer, ^{
         tvDoorCheckTick();
+        tvMonitorTick();
     });
     dispatch_resume(timer);
     TVLog(@"DoorCheck: timer started");
+}
+
+#pragma mark - Device Monitor (power, battery, passcode failures)
+
+// On-device monitoring sharing the Telegram settings:
+// - External power disconnect / reconnect alerts (separately toggleable).
+//   Uses the power-source state (AC vs battery), not the charging flag,
+//   so ChargeLimiter stopping the charge is not mistaken for unplugging.
+//   Changes must persist 10 seconds before alerting (debounce).
+// - Low-battery alarm at a configurable threshold (default 20%), once
+//   per discharge; re-arms after the level recovers above the threshold.
+// - Passcode failure watch: polls SBDeviceLockFailedAttempts in
+//   com.apple.springboard.plist. At the configured consecutive-failure
+//   count (default 3) it sends a Telegram warning and tries to attach a
+//   front-camera photo. No passcode is stored or entered, and no
+//   authentication or camera privacy protection is bypassed: if the
+//   camera cannot be used while locked, only the text warning is sent.
+
+static NSString *tvNowString(void) {
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+    return [fmt stringFromDate:[NSDate date]];
+}
+
+// Returns YES if external power is connected; levelOut gets 0-100 or -1.
+static BOOL tvPowerState(int *levelOut) {
+    if (levelOut)
+        *levelOut = -1;
+    CFTypeRef info = IOPSCopyPowerSourcesInfo();
+    if (!info)
+        return NO;
+    CFArrayRef list = IOPSCopyPowerSourcesList(info);
+    BOOL onAC = NO;
+    if (list) {
+        for (CFIndex i = 0; i < CFArrayGetCount(list); i++) {
+            CFDictionaryRef desc = IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(list, i));
+            if (!desc)
+                continue;
+            NSDictionary *d = (__bridge NSDictionary *)desc;
+            if ([d[@kIOPSPowerSourceStateKey] isEqualToString:@kIOPSACPowerValue])
+                onAC = YES;
+            NSNumber *cur = d[@kIOPSCurrentCapacityKey];
+            NSNumber *max = d[@kIOPSMaxCapacityKey];
+            if (cur && max && max.intValue > 0 && levelOut)
+                *levelOut = (int)lround(100.0 * cur.doubleValue / max.doubleValue);
+        }
+        CFRelease(list);
+    }
+    CFRelease(info);
+    return onAC;
+}
+
+static int gPowerKnown = -1;      // -1 unknown, 0 battery, 1 AC (confirmed)
+static int gPowerCandidate = -1;  // pending state awaiting debounce
+static double gPowerCandidateSince = 0;
+static BOOL gBatteryAlarmed = NO;
+static int gPasscodeFailLast = -1;
+static BOOL gPasscodeAlerted = NO;
+
+static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption);
+
+@interface TVPhotoGrabber : NSObject <AVCapturePhotoCaptureDelegate>
+@property(nonatomic, copy) void (^completion)(NSData *_Nullable jpeg);
+@property(nonatomic, strong) AVCaptureSession *session;
+@end
+
+@implementation TVPhotoGrabber
+- (void)captureOutput:(AVCapturePhotoOutput *)output
+    didFinishProcessingPhoto:(AVCapturePhoto *)photo
+                       error:(NSError *)error {
+    NSData *data = error ? nil : [photo fileDataRepresentation];
+    [self.session stopRunning];
+    if (self.completion)
+        self.completion(data);
+}
+@end
+
+static TVPhotoGrabber *gPhotoGrabber = nil;
+
+static void tvCaptureFrontPhoto(void (^completion)(NSData *_Nullable jpeg)) {
+    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithDeviceType:AVCaptureDeviceTypeBuiltInWideAngleCamera
+                                                                 mediaType:AVMediaTypeVideo
+                                                                  position:AVCaptureDevicePositionFront];
+    if (!device) {
+        completion(nil);
+        return;
+    }
+    NSError *err = nil;
+    AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&err];
+    if (!input) {
+        TVLog(@"Monitor: camera input failed (%@ %ld)", err.domain, (long)err.code);
+        completion(nil);
+        return;
+    }
+    AVCaptureSession *session = [[AVCaptureSession alloc] init];
+    if (![session canAddInput:input]) {
+        completion(nil);
+        return;
+    }
+    [session addInput:input];
+    AVCapturePhotoOutput *output = [[AVCapturePhotoOutput alloc] init];
+    if (![session canAddOutput:output]) {
+        completion(nil);
+        return;
+    }
+    [session addOutput:output];
+    gPhotoGrabber = [[TVPhotoGrabber alloc] init];
+    gPhotoGrabber.session = session;
+    gPhotoGrabber.completion = completion;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        [session startRunning];
+        // Give the sensor a moment to expose before capturing.
+        [NSThread sleepForTimeInterval:0.8];
+        AVCapturePhotoSettings *settings = [AVCapturePhotoSettings photoSettings];
+        [output capturePhotoWithSettings:settings delegate:gPhotoGrabber];
+    });
+    // Fail safe if the delegate never fires (e.g. camera denied while locked).
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (gPhotoGrabber && gPhotoGrabber.completion) {
+            void (^cb)(NSData *) = gPhotoGrabber.completion;
+            gPhotoGrabber.completion = nil;
+            [gPhotoGrabber.session stopRunning];
+            TVLog(@"Monitor: camera capture timed out");
+            cb(nil);
+        }
+    });
+}
+
+static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption) {
+    NSString *token = nil;
+    NSString *chatId = nil;
+    @synchronized([NSNull null]) {
+        token = gTelegramBotToken;
+        chatId = gTelegramChatId;
+    }
+    if (!token.length || !chatId.length || !jpeg.length)
+        return;
+    NSString *boundary = [NSString stringWithFormat:@"Boundary-%@", [[NSUUID UUID] UUIDString]];
+    NSMutableData *body = [NSMutableData data];
+    void (^field)(NSString *, NSString *) = ^(NSString *name, NSString *value) {
+        [body appendData:[[NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"%@\"\r\n\r\n%@\r\n",
+                                                     boundary, name, value] dataUsingEncoding:NSUTF8StringEncoding]];
+    };
+    field(@"chat_id", chatId);
+    field(@"caption", caption ?: @"");
+    [body appendData:[[NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"photo\"; "
+                                                 @"filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n",
+                                                 boundary] dataUsingEncoding:NSUTF8StringEncoding]];
+    [body appendData:jpeg];
+    [body appendData:[[NSString stringWithFormat:@"\r\n--%@--\r\n", boundary] dataUsingEncoding:NSUTF8StringEncoding]];
+    NSMutableURLRequest *req = [NSMutableURLRequest
+        requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://api.telegram.org/bot%@/sendPhoto",
+                                                                        token]]];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 30.0;
+    [req setValue:[NSString stringWithFormat:@"multipart/form-data; boundary=%@", boundary]
+        forHTTPHeaderField:@"Content-Type"];
+    NSURLSessionUploadTask *task = [[NSURLSession sharedSession]
+        uploadTaskWithRequest:req
+                     fromData:body
+            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                if (error)
+                    TVLog(@"Monitor: Telegram photo failed (%@ %ld)", error.domain, (long)error.code);
+                else
+                    TVLog(@"Monitor: Telegram photo sent (HTTP %ld)",
+                          (long)[(NSHTTPURLResponse *)response statusCode]);
+            }];
+    [task resume];
+}
+
+static void tvPasscodeFailureAlert(int count) {
+    NSString *text = [NSString stringWithFormat:@"TrollVNC: iPhoneのパスコード認証に連続%d回失敗しました。\n日時: %@",
+                                                count, tvNowString()];
+    tvTelegramNotify(text, nil);
+    tvCaptureFrontPhoto(^(NSData *_Nullable jpeg) {
+        if (jpeg.length) {
+            tvTelegramSendPhoto(jpeg, text);
+        } else {
+            TVLog(@"Monitor: no photo captured (camera unavailable while locked?)");
+        }
+    });
+}
+
+static void tvMonitorTick(void) {
+    NSDictionary *prefs = tvLoadDefaultsDict();
+    int level = -1;
+    BOOL onAC = tvPowerState(&level);
+    int state = onAC ? 1 : 0;
+    double now = [[NSDate date] timeIntervalSince1970];
+
+    // --- External power disconnect / reconnect (10s debounce) ---
+    if (gPowerKnown < 0) {
+        gPowerKnown = state;
+        gPowerCandidate = state;
+    } else if (state != gPowerKnown) {
+        if (gPowerCandidate != state) {
+            gPowerCandidate = state;
+            gPowerCandidateSince = now;
+        } else if (now - gPowerCandidateSince >= 10.0) {
+            gPowerKnown = state;
+            BOOL notify = state == 0 ? [prefs[@"PowerDisconnectAlert"] boolValue]
+                                     : [prefs[@"PowerReconnectAlert"] boolValue];
+            TVLog(@"Monitor: external power %@ (battery %d%%)", state ? @"connected" : @"disconnected", level);
+            if (notify) {
+                tvReloadSecurityPrefs();
+                tvTelegramNotify([NSString stringWithFormat:@"TrollVNC: 外部電源が%@しました。\n日時: %@\nバッテリー残量: %d%%",
+                                                            state ? @"復旧（再接続）" : @"切断", tvNowString(),
+                                                            level],
+                                 nil);
+            }
+        }
+    } else {
+        gPowerCandidate = state;
+    }
+
+    // --- Low battery alarm (once per discharge) ---
+    int threshold = prefs[@"BatteryAlarmThreshold"] ? [prefs[@"BatteryAlarmThreshold"] intValue] : 20;
+    if (level >= 0) {
+        if (level > threshold)
+            gBatteryAlarmed = NO;
+        if ([prefs[@"BatteryAlarmEnabled"] boolValue] && !gBatteryAlarmed && level <= threshold) {
+            gBatteryAlarmed = YES;
+            tvReloadSecurityPrefs();
+            tvTelegramNotify([NSString stringWithFormat:@"TrollVNC: バッテリー残量が%d%%になりました（閾値%d%%）。\n日時: %@",
+                                                        level, threshold, tvNowString()],
+                             nil);
+        }
+    }
+
+    // --- Passcode failure watch ---
+    if ([prefs[@"PasscodeAlertEnabled"] boolValue]) {
+        NSDictionary *sb = [NSDictionary
+            dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
+        NSNumber *fails = sb[@"SBDeviceLockFailedAttempts"];
+        if (fails) {
+            int count = fails.intValue;
+            int trigger = prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3;
+            if (trigger < 1)
+                trigger = 3;
+            if (gPasscodeFailLast >= 0 && count > gPasscodeFailLast)
+                TVLog(@"Monitor: passcode failed attempts %d -> %d", gPasscodeFailLast, count);
+            if (count >= trigger && !gPasscodeAlerted) {
+                gPasscodeAlerted = YES;
+                tvReloadSecurityPrefs();
+                tvPasscodeFailureAlert(count);
+            }
+            if (count < trigger)
+                gPasscodeAlerted = NO;
+            gPasscodeFailLast = count;
+        }
+    }
 }
 
 #pragma mark - Setups (Native)

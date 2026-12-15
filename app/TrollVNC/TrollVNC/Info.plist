@@ -7,6 +7,8 @@
 		<string>_rfb._tcp</string>
 		<string>_http._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>パスコード認証に連続して失敗した際に、インカメラで写真を撮影してTelegramへ送信するために使用します。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>TrollVNC uses the local network to advertise and accept VNC connections from clients on your LAN.</string>
 	<key>UIApplicationSceneManifest</key>

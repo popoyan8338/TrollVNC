@@ -2,67 +2,59 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>title</key>
-	<string>TrollVNC</string>
 	<key>items</key>
 	<array>
-
-		<!-- General -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>General</string>
 			<key>footerText</key>
 			<string></string>
+			<key>label</key>
+			<string>一般</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>Enabled</string>
 			<key>label</key>
-			<string>Enabled</string>
-			<key>default</key>
-			<true/>
+			<string>有効化</string>
 		</dict>
-
-		<!-- Desktop Name -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>VNCクライアントに表示される名前です。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Name shown to VNC clients.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>TrollVNC</string>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>DesktopName</string>
-			<key>label</key>
-			<string>Desktop Name</string>
-			<key>default</key>
-			<string>TrollVNC</string>
-			<key>placeholder</key>
-			<string>Shown to VNC clients</string>
 			<key>keyboard</key>
 			<string>alphabet</string>
+			<key>label</key>
+			<string>デスクトップ名</string>
+			<key>placeholder</key>
+			<string>Shown to VNC clients</string>
 		</dict>
-
-		<!-- Bind Address -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>特定のローカルIPアドレスでのみ待ち受けます。空欄の場合はすべてのインターフェースで待ち受けます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Bind to a specific local IP address. Leave empty to listen on all interfaces.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -72,51 +64,47 @@
 			<key>key</key>
 			<string>BindHost</string>
 			<key>label</key>
-			<string>Bind Address</string>
-			<key>placeholder</key>
-			<string>Leave empty for all interfaces</string>
+			<string>バインドアドレス</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>Leave empty for all interfaces</string>
 		</dict>
-
-		<!-- TCP Port -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>VNCのTCPポートです。初期値5901、有効範囲1024〜65535。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>VNC TCP port. Default 5901. Valid range 1024–65535.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSEditTextCell</string>
+			<key>decimal</key>
+			<true/>
+			<key>default</key>
+			<integer>5901</integer>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>isNumeric</key>
+			<true/>
 			<key>key</key>
 			<string>Port</string>
 			<key>label</key>
-			<string>TCP Port</string>
-			<key>default</key>
-			<integer>5901</integer>
-			<key>decimal</key>
-			<true/>
-			<key>isNumeric</key>
-			<true/>
+			<string>TCPポート</string>
 			<key>noAutoCorrect</key>
 			<true/>
 			<key>placeholder</key>
 			<string>5901</string>
 		</dict>
-
-		<!-- Full-access Password -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>フル操作用のVNCパスワードを設定します。空欄の場合は認証なしになります（推奨しません）。従来方式のVNC認証では先頭8文字だけが使われます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Set a VNC password for full control. Leaving empty disables authentication (not recommended). Classic VNC authentication uses only the first 8 characters.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -126,19 +114,17 @@
 			<key>key</key>
 			<string>FullPassword</string>
 			<key>label</key>
-			<string>Full-access Password</string>
+			<string>フルアクセス用パスワード</string>
 			<key>placeholder</key>
 			<string>8 characters max.</string>
 		</dict>
-
-		<!-- View-only Password -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>閲覧専用（入力不可）アクセス用のパスワードです。従来方式のVNC認証では先頭8文字だけが使われます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Set a password for view-only access (no input). Classic VNC authentication uses only the first 8 characters.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -148,19 +134,17 @@
 			<key>key</key>
 			<string>ViewOnlyPassword</string>
 			<key>label</key>
-			<string>View-only Password</string>
+			<string>閲覧専用パスワード</string>
 			<key>placeholder</key>
 			<string>8 characters max.</string>
 		</dict>
-
-		<!-- Access Control / Telegram Alerts -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Access Control</string>
 			<key>footerText</key>
-			<string>Only the listed IP addresses may connect (VNC clients and Safari/noVNC alike). Separate multiple addresses with commas. Leave empty to disable the restriction. Loopback (127.0.0.1) is always allowed. Unregistered IPs are refused immediately and reported via Telegram. Five consecutive password failures block the source IP persistently (kept across restarts); unblock below on this device.</string>
+			<string>登録したIPアドレスからのみ接続できます（VNCクライアント、Safari／noVNC共通）。複数はカンマ区切りで入力してください。空欄の場合は制限なしです。未登録IPは即時拒否され、Telegramで通知されます。パスワード認証に連続5回失敗したIPはブロックされ、再起動後も維持されます。解除はこの端末の「ブロックをすべて解除」からのみ可能です。</string>
+			<key>label</key>
+			<string>アクセス制御</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -170,11 +154,11 @@
 			<key>key</key>
 			<string>AllowedIPs</string>
 			<key>label</key>
-			<string>Allowed IPs</string>
-			<key>placeholder</key>
-			<string>192.168.1.10, 192.168.1.11</string>
+			<string>許可IPアドレス</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>192.168.1.10, 192.168.1.11</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -184,7 +168,7 @@
 			<key>key</key>
 			<string>TelegramBotToken</string>
 			<key>label</key>
-			<string>Telegram Bot Token</string>
+			<string>Telegram Botトークン</string>
 			<key>placeholder</key>
 			<string>123456:ABC-DEF...</string>
 		</dict>
@@ -197,199 +181,374 @@
 			<string>TelegramChatId</string>
 			<key>label</key>
 			<string>Telegram Chat ID</string>
-			<key>placeholder</key>
-			<string>123456789</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>123456789</string>
 		</dict>
 		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>Send Test Notification</string>
 			<key>action</key>
 			<string>sendTelegramTest</string>
-		</dict>
-		<dict>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Unblock All IPs</string>
+			<string>テスト通知を送信</string>
+		</dict>
+		<dict>
 			<key>action</key>
 			<string>unblockAllIPs</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>ブロックをすべて解除</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Door Check</string>
 			<key>footerText</key>
-			<string>On weekday mornings at 9:00, this device wakes, opens the YKK AP SmartControlKey app, and checks the entrance door lock state on screen. A Telegram alert is sent only when the door is unlocked or the state cannot be read. The device must be paired with the door, within Bluetooth range, and able to open the app without a passcode or biometric prompt.</string>
+			<string>設定した曜日・時刻に端末が起きてスマートコントロールキーアプリを開き、玄関ドアの施錠状態を確認します。解錠状態、または確認できなかった場合にTelegramで通知します（施錠済みの場合は通知しません）。端末がドアとペアリング済みでBluetoothの届く場所にあることが必要です。パスコードの保存・自動入力・認証回避は行いません。</string>
+			<key>label</key>
+			<string>玄関ドア施錠確認</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>DoorCheckEnabled</string>
 			<key>label</key>
-			<string>Weekday 9:00 Door Check</string>
-			<key>default</key>
-			<false/>
+			<string>定期施錠確認</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>runDoorCheckNow</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Run Door Check Now</string>
-			<key>action</key>
-			<string>runDoorCheckNow</string>
+			<string>今すぐ施錠確認</string>
 		</dict>
-
-		<!-- Clipboard Sync -->
 		<dict>
 			<key>cell</key>
-			<string>PSGroupCell</string>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>9</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckHour</string>
 			<key>label</key>
-			<string></string>
-			<key>footerText</key>
-			<string>Syncs text clipboard with VNC clients while connected. Disable if you do not want remote clipboard access.</string>
+			<string>確認時刻（時）</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckMinute</string>
+			<key>label</key>
+			<string>確認時刻（分）</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckMon</string>
+			<key>label</key>
+			<string>月曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckTue</string>
+			<key>label</key>
+			<string>火曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckWed</string>
+			<key>label</key>
+			<string>水曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckThu</string>
+			<key>label</key>
+			<string>木曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckFri</string>
+			<key>label</key>
+			<string>金曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckSat</string>
+			<key>label</key>
+			<string>土曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckSun</string>
+			<key>label</key>
+			<string>日曜日</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>電源の切断・復旧、バッテリー残量、パスコード認証失敗をTelegramで通知します。充電停止（ChargeLimiter等）と外部電源の切断は区別します。パスコード失敗の撮影は、ロック中にカメラが使えない場合は文字通知のみになります。</string>
+			<key>label</key>
+			<string>防犯・電源・バッテリー</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>PowerDisconnectAlert</string>
+			<key>label</key>
+			<string>外部電源の切断を通知</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>PowerReconnectAlert</string>
+			<key>label</key>
+			<string>外部電源の復旧を通知</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>BatteryAlarmEnabled</string>
+			<key>label</key>
+			<string>バッテリー残量アラーム</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>20</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>BatteryAlarmThreshold</string>
+			<key>label</key>
+			<string>残量アラームの閾値（%）</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>PasscodeAlertEnabled</string>
+			<key>label</key>
+			<string>パスコード認証失敗を通知</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>PasscodeAlertThreshold</string>
+			<key>label</key>
+			<string>通知する連続失敗回数</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>接続中にVNCクライアントとテキストクリップボードを同期します。不要な場合は無効にしてください。</string>
+			<key>label</key>
+			<string></string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>ClipboardEnabled</string>
 			<key>label</key>
-			<string>Clipboard Sync</string>
-			<key>default</key>
-			<true/>
+			<string>クリップボード同期</string>
 		</dict>
-
-		<!-- View-only (global) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>クライアントからの入力をすべて無視します。閲覧専用パスワードの設定より優先されます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Ignore all input from clients. Overrides per-client view-only password if set.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>ViewOnly</string>
 			<key>label</key>
-			<string>View-only</string>
-			<key>default</key>
-			<false/>
+			<string>閲覧専用</string>
 		</dict>
-
-		<!-- User Notifications -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>クライアントの接続・切断時に通知を表示します。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Show notifications when clients connect or disconnect.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>SingleNotifEnabled</string>
 			<key>label</key>
-			<string>Silence Notifications</string>
-			<key>default</key>
-			<true/>
+			<string>通知を抑制</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>ClientNotifsEnabled</string>
 			<key>label</key>
-			<string>Connect/Disconnect Notifications</string>
-			<key>default</key>
-			<true/>
+			<string>接続／切断通知</string>
 		</dict>
-
-		<!-- Keep-Alive (sec) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Keep-Alive (sec)</string>
 			<key>footerText</key>
-			<string>Keeps device awake only while at least one client is connected. 0 disables. Range 15–300 sec; shorter intervals may increase battery usage.</string>
+			<string>クライアント接続中のみ端末を起きた状態に保ちます。0で無効、範囲15〜300秒。短いほど消費電力が増える場合があります。</string>
+			<key>label</key>
+			<string>キープアライブ（秒）</string>
 		</dict>
 		<dict>
 			<key>cellClass</key>
 			<string>TVNCSliderCell</string>
-			<key>defaults</key>
-			<string>com.82flex.trollvnc</string>
-			<key>key</key>
-			<string>KeepAliveSec</string>
 			<key>default</key>
 			<real>0.0</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>300.0</real>
-			<key>showValue</key>
-			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
 			<key>format</key>
 			<string>%.0fs</string>
+			<key>key</key>
+			<string>KeepAliveSec</string>
+			<key>max</key>
+			<real>300.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>showValue</key>
+			<true/>
 		</dict>
-
-		<!-- Output Scale -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Output Scale</string>
 			<key>footerText</key>
-			<string>0.1–1.0. Lower scale reduces bandwidth/CPU; 1.0 is pixel-perfect. Balance quality, latency and battery.</string>
+			<string>0.1〜1.0。小さいほど帯域とCPU負荷が下がり、1.0は等倍です。画質・遅延・電池のバランスで選んでください。</string>
+			<key>label</key>
+			<string>出力スケール</string>
 		</dict>
 		<dict>
 			<key>cellClass</key>
 			<string>TVNCSliderCell</string>
+			<key>default</key>
+			<real>1.0</real>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>format</key>
+			<string>%.2f</string>
 			<key>key</key>
 			<string>Scale</string>
-			<key>default</key>
+			<key>max</key>
 			<real>1.0</real>
 			<key>min</key>
 			<real>0.1</real>
-			<key>max</key>
-			<real>1.0</real>
 			<key>showValue</key>
 			<true/>
-			<key>format</key>
-			<string>%.2f</string>
 		</dict>
-
-		<!-- Frame Rate -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>単一のfps（例: 60）、範囲（例: 30-60）、または最小:推奨:最大（例: 30:60:120）。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Single fps (e.g. 60), range min-max (e.g. 30-60), or full spec min:pref:max (e.g. 30:60:120). iOS 15+ uses range; iOS 14 uses preferred/max.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -399,47 +558,45 @@
 			<key>key</key>
 			<string>FrameRateSpec</string>
 			<key>label</key>
-			<string>Frame Rate</string>
-			<key>placeholder</key>
-			<string>e.g. 60 or 30-60 or 30:60:120</string>
+			<string>フレームレート</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>e.g. 60 or 30-60 or 30:60:120</string>
 		</dict>
-
-		<!-- Sync Orientation -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>共有画面を端末の向きに合わせて回転します。「向きの補正」は固定の回転を加えます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Rotate the shared display to follow device orientation changes. “Orientation Offset” applies a fixed rotation for iPad models with non-standard default orientations.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>OrientationSync</string>
 			<key>label</key>
-			<string>Sync Interface Orientation</string>
-			<key>default</key>
-			<true/>
+			<string>画面の向きに同期</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>detail</key>
+			<string>TVNCListItemsController</string>
 			<key>key</key>
 			<string>OrientationPadFix</string>
 			<key>label</key>
-			<string>Orientation Offset</string>
-			<key>detail</key>
-			<string>TVNCListItemsController</string>
-			<key>default</key>
-			<integer>0</integer>
+			<string>向きの補正</string>
 			<key>shortTitles</key>
 			<array>
 				<string>0°</string>
@@ -447,12 +604,14 @@
 				<string>180°</string>
 				<string>270°</string>
 			</array>
+			<key>staticTextMessage</key>
+			<string>Apply a fixed rotation offset to the captured display. Useful for iPad models with non-standard default orientations.</string>
 			<key>validTitles</key>
 			<array>
-				<string>Disabled</string>
-				<string>90° Clockwise</string>
+				<string>無効</string>
+				<string>時計回り90°</string>
 				<string>180°</string>
-				<string>270° Clockwise</string>
+				<string>時計回り270°</string>
 			</array>
 			<key>validValues</key>
 			<array>
@@ -461,153 +620,139 @@
 				<integer>2</integer>
 				<integer>3</integer>
 			</array>
-			<key>staticTextMessage</key>
-			<string>Apply a fixed rotation offset to the captured display. Useful for iPad models with non-standard default orientations.</string>
 		</dict>
-
-		<!-- Natural Scroll Direction -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>マウスホイール／トラックパッドをiOSの自然なスクロール方向に合わせます。従来方向にする場合は無効にしてください。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Match iOS natural scroll direction for mouse wheel/trackpad; disable for traditional desktop direction.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>NaturalScroll</string>
 			<key>label</key>
-			<string>Natural Scroll Direction</string>
-			<key>default</key>
-			<false/>
+			<string>自然なスクロール方向</string>
 		</dict>
-
-		<!-- Modifier Mapping -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>リモートのAlt／SuperキーをiOSのOption／Commandへどう割り当てるか選びます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Choose how remote Alt/Super map to iOS Option/Command.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSLinkListCell</string>
+			<key>default</key>
+			<string>std</string>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>detail</key>
+			<string>TVNCListItemsController</string>
 			<key>key</key>
 			<string>ModifierMap</string>
 			<key>label</key>
-			<string>Modifier Mapping</string>
-			<key>detail</key>
-			<string>TVNCListItemsController</string>
-			<key>default</key>
-			<string>std</string>
+			<string>修飾キーの割り当て</string>
 			<key>shortTitles</key>
 			<array>
 				<string>Standard</string>
 				<string>Alt→Cmd</string>
 			</array>
+			<key>staticTextMessage</key>
+			<string>Standard: Alt as Option, Super as Command. On macOS clients, Alt as Command (altcmd) is recommended.</string>
 			<key>validTitles</key>
 			<array>
-				<string>Standard</string>
-				<string>Alt as Command</string>
+				<string>標準</string>
+				<string>AltをCommandとして扱う</string>
 			</array>
 			<key>validValues</key>
 			<array>
 				<string>std</string>
 				<string>altcmd</string>
 			</array>
-			<key>staticTextMessage</key>
-			<string>Standard: Alt as Option, Super as Command. On macOS clients, Alt as Command (altcmd) is recommended.</string>
 		</dict>
-
-		<!-- Assistive Touch -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>接続中にiOSのAssistiveTouchを自動で有効にし、入力の対応範囲を広げます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Automatically enables iOS AssistiveTouch while clients are connected to improve input support.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>AutoAssistEnabled</string>
 			<key>label</key>
-			<string>Assistive Touch Auto-Activation</string>
-			<key>default</key>
-			<false/>
+			<string>AssistiveTouch自動有効化</string>
 		</dict>
-
-		<!-- Server-Side Cursor -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>ハードウェアカーソルを持たないクライアント向けにサーバー側でカーソルを描画します。性能がわずかに低下する場合があります。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Render a cursor on the server for clients that lack a hardware cursor. May slightly reduce performance.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>ServerCursor</string>
 			<key>label</key>
-			<string>Server-Side Cursor</string>
-			<key>default</key>
-			<false/>
+			<string>サーバー側カーソル</string>
 		</dict>
-
-		<!-- Wheel Step (px) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Wheel Step (px)</string>
 			<key>footerText</key>
-			<string>Pixels per wheel tick sent to clients. Higher = faster scroll.</string>
+			<string>ホイール1刻みあたりのピクセル数です。大きいほど速くスクロールします。</string>
+			<key>label</key>
+			<string>ホイール刻み（px）</string>
 		</dict>
 		<dict>
 			<key>cellClass</key>
 			<string>TVNCSliderCell</string>
-			<key>defaults</key>
-			<string>com.82flex.trollvnc</string>
-			<key>key</key>
-			<string>WheelStepPx</string>
 			<key>default</key>
 			<real>48.0</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1000.0</real>
-			<key>showValue</key>
-			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
 			<key>format</key>
 			<string>%.0fpx</string>
+			<key>key</key>
+			<string>WheelStepPx</string>
+			<key>max</key>
+			<real>1000.0</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>showValue</key>
+			<true/>
 		</dict>
-
-		<!-- Wheel Tuning (advanced) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>ホイールの詳細設定です。カンマ区切りのキー=値（例: step=48,coalesce=0.03,accel=1.0）。空欄で初期値を使います。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Advanced wheel options: comma-separated key=value (e.g. step=48,coalesce=0.03,accel=1.0). Leave empty to use defaults.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -617,49 +762,45 @@
 			<key>key</key>
 			<string>WheelTuning</string>
 			<key>label</key>
-			<string>Wheel Tuning</string>
-			<key>placeholder</key>
-			<string>step=48,coalesce=0.03,...</string>
+			<string>ホイール詳細設定</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>step=48,coalesce=0.03,...</string>
 		</dict>
-
-		<!-- HTTP Port (advanced) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>内蔵Web VNCクライアントをこのポートで提供します。0で無効です。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Serve the built-in web VNC client on this port. 0 disables.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>0</integer>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>isNumeric</key>
+			<true/>
 			<key>key</key>
 			<string>HttpPort</string>
 			<key>label</key>
-			<string>HTTP Port</string>
-			<key>default</key>
-			<integer>0</integer>
-			<key>isNumeric</key>
-			<true/>
+			<string>HTTPポート</string>
 			<key>noAutoCorrect</key>
 			<true/>
 			<key>placeholder</key>
 			<string>0</string>
 		</dict>
-
- 		<!-- HTTP Document Root (advanced) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>静的Webクライアントファイルの絶対パスです。空欄の場合は内蔵アセットを使います。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Absolute path to static web client files. Leave empty to use built-in assets.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -669,21 +810,19 @@
 			<key>key</key>
 			<string>HttpDir</string>
 			<key>label</key>
-			<string>HTTP Document Root</string>
-			<key>placeholder</key>
-			<string>/absolute/path</string>
+			<string>HTTPドキュメントルート</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>/absolute/path</string>
 		</dict>
-
-		<!-- SSL Certificate File (advanced) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>TLS用のPEM形式X.509証明書パスです。証明書と秘密鍵の両方がある場合にHTTP／WebSocketで使われます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>PEM-encoded X.509 certificate path for TLS. Used by HTTP/WebSocket if both cert and key are set.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -693,21 +832,19 @@
 			<key>key</key>
 			<string>SslCertFile</string>
 			<key>label</key>
-			<string>SSL Certificate File</string>
-			<key>placeholder</key>
-			<string>/path/to/cert.pem</string>
+			<string>SSL証明書ファイル</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>/path/to/cert.pem</string>
 		</dict>
-
-		<!-- SSL Private Key File (advanced) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>証明書に対応するPEM形式の秘密鍵パスです。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>PEM-encoded private key path matching the certificate.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -717,54 +854,54 @@
 			<key>key</key>
 			<string>SslKeyFile</string>
 			<key>label</key>
-			<string>SSL Private Key File</string>
-			<key>placeholder</key>
-			<string>/path/to/key.pem</string>
+			<string>SSL秘密鍵ファイル</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>/path/to/key.pem</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>generateKeys</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Generate CA…</string>
-			<key>action</key>
-			<string>generateKeys</string>
+			<string>CAを生成…</string>
 		</dict>
-
-		<!-- Reverse Connection -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Reverse Connection</string>
 			<key>footerText</key>
-			<string>Establish a reverse connection to a listening VNC viewer or repeater without opening a server port. This is useful for bypassing firewalls or NAT.</string>
+			<string>待ち受け中のVNCビューアやリピーターへ逆向きに接続します。サーバーポートを開かずに済むため、NAT越えに使えます。</string>
+			<key>label</key>
+			<string>リバース接続</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSLinkListCell</string>
+			<key>default</key>
+			<string>none</string>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>detail</key>
+			<string>TVNCListItemsController</string>
 			<key>key</key>
 			<string>ReverseMode</string>
 			<key>label</key>
-			<string>Mode</string>
-			<key>detail</key>
-			<string>TVNCListItemsController</string>
-			<key>default</key>
-			<string>none</string>
+			<string>モード</string>
 			<key>shortTitles</key>
 			<array>
 				<string>None</string>
 				<string>Viewer</string>
 				<string>Repeater</string>
 			</array>
+			<key>staticTextMessage</key>
+			<string>A repeater ID is required for the “UltraVNC Repeater” mode.</string>
 			<key>validTitles</key>
 			<array>
-				<string>None</string>
-				<string>Viewer</string>
-				<string>UltraVNC Repeater</string>
+				<string>なし</string>
+				<string>ビューア</string>
+				<string>UltraVNCリピーター</string>
 			</array>
 			<key>validValues</key>
 			<array>
@@ -772,8 +909,6 @@
 				<string>viewer</string>
 				<string>repeater</string>
 			</array>
-			<key>staticTextMessage</key>
-			<string>A repeater ID is required for the “UltraVNC Repeater” mode.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -783,138 +918,130 @@
 			<key>key</key>
 			<string>ReverseSocket</string>
 			<key>label</key>
-			<string>Server</string>
-			<key>placeholder</key>
-			<string>server:port</string>
+			<string>サーバー</string>
 			<key>noAutoCorrect</key>
 			<true/>
+			<key>placeholder</key>
+			<string>server:port</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSEditTextCell</string>
+			<key>decimal</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
+			<key>isNumeric</key>
+			<true/>
 			<key>key</key>
 			<string>ReverseRepeaterID</string>
 			<key>label</key>
-			<string>Repeater ID</string>
-			<key>decimal</key>
-			<true/>
-			<key>isNumeric</key>
-			<true/>
+			<string>リピーターID</string>
 			<key>noAutoCorrect</key>
 			<true/>
 			<key>placeholder</key>
 			<string>0</string>
 		</dict>
-
-		<!-- Bonjour / Auto-Discovery -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Bonjour（_rfb._tcp）でVNCサービスを告知します。内蔵HTTPサーバーが有効な場合はWebクライアントも告知されます。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Advertises the VNC service over Bonjour (_rfb._tcp) for clients that support auto-discovery. When the built-in HTTP server is enabled, also publishes _http._tcp. Turn off to disable broadcasting.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>BonjourEnabled</string>
 			<key>label</key>
-			<string>Enable Auto-Discovery</string>
-			<key>default</key>
-			<true/>
+			<string>自動検出（Bonjour）を有効化</string>
 		</dict>
-
-		<!-- Log Keyboard Events (debug) -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>デバッグ用にキーイベントをシステムログへ記録します。通常使用では有効にしないでください。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Logs key events to syslog for debugging. Do not leave enabled in normal use.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.82flex.trollvnc</string>
 			<key>key</key>
 			<string>KeyLogging</string>
 			<key>label</key>
-			<string>Log Keyboard Events</string>
-			<key>default</key>
-			<false/>
+			<string>キーイベントを記録</string>
 		</dict>
-
-		<!-- Quick Action -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>ブロックしたIPはサービスや端末の再起動後も維持されます。解除は上のアクセス制御の「ブロックをすべて解除」をこの端末で操作してください。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Blocked IPs are kept across service and device restarts. Use Unblock All IPs in Access Control above to clear them on this device.</string>
 		</dict>
 		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>Reset to Defaults</string>
 			<key>action</key>
 			<string>resetDefaults</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
 			<key>isDestructive</key>
 			<true/>
+			<key>label</key>
+			<string>初期設定に戻す</string>
 		</dict>
-
-		<!-- Source Code -->
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>このプロジェクトはGPLv2ライセンスです。作者: Lessica。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>This project is licensed under GPLv2. Author: Lessica.</string>
 		</dict>
 		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>View Logs</string>
 			<key>action</key>
 			<string>viewLogs</string>
-		</dict>
-		<dict>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>View Source Code</string>
+			<string>ログを表示</string>
+		</dict>
+		<dict>
 			<key>action</key>
 			<string>source</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>ソースコードを表示</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>有料作品の応援もよろしくお願いします。</string>
 			<key>label</key>
 			<string></string>
-			<key>footerText</key>
-			<string>Please support our paid works, thank you!</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>support</string>
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
 			<string>Made with ♥ by OwnGoal Studio</string>
-			<key>action</key>
-			<string>support</string>
 		</dict>
-
 	</array>
+	<key>title</key>
+	<string>TrollVNC</string>
 </dict>
 </plist>

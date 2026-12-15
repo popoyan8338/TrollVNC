@@ -805,7 +805,7 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
     if (![token isKindOfClass:[NSString class]] || !token.length || ![chatId isKindOfClass:[NSString class]] ||
         !chatId.length) {
         [self tvncShowAlertWithTitle:@"Telegram"
-                             message:@"Set both the Bot Token and Chat ID first."];
+                             message:@"先にBotトークンとChat IDの両方を設定してください。"];
         return;
     }
     NSString *urlStr = [NSString stringWithFormat:@"https://api.telegram.org/bot%@/sendMessage", token];
@@ -825,13 +825,13 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
                   NSInteger status = [(NSHTTPURLResponse *)response statusCode];
                   if (!error && status == 200) {
                       [weakSelf tvncShowAlertWithTitle:@"Telegram"
-                                               message:@"Test notification sent."];
+                                               message:@"テスト通知を送信しました。"];
                   } else {
                       // Never show the request URL: it contains the bot token.
                       NSString *detail = error ? [NSString stringWithFormat:@"%@ (%ld)", error.domain, (long)error.code]
                                                : [NSString stringWithFormat:@"HTTP %ld", (long)status];
                       [weakSelf tvncShowAlertWithTitle:@"Telegram"
-                                               message:[NSString stringWithFormat:@"Failed to send: %@", detail]];
+                                               message:[NSString stringWithFormat:@"送信に失敗しました: %@", detail]];
                   }
               });
           }];
@@ -842,26 +842,26 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
     id blockedValue = [self tvncSecurityPreferenceForKey:@"BlockedIPs"];
     NSArray *blocked = [blockedValue isKindOfClass:[NSArray class]] ? blockedValue : @[];
     if (!blocked.count) {
-        [self tvncShowAlertWithTitle:@"Access Control" message:@"No IPs are currently blocked."];
+        [self tvncShowAlertWithTitle:@"アクセス制御" message:@"現在ブロック中のIPはありません。"];
         return;
     }
-    NSString *message = [NSString stringWithFormat:@"Unblock %lu IP(s)?\n%@",
+    NSString *message = [NSString stringWithFormat:@"%lu件のIPのブロックを解除しますか？\n%@",
                                                    (unsigned long)blocked.count,
                                                    [blocked componentsJoinedByString:@"\n"]];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Unblock All IPs"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"ブロックをすべて解除"
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
-    [alert addAction:[UIAlertAction actionWithTitle:@"Unblock"
+    [alert addAction:[UIAlertAction actionWithTitle:@"解除する"
                                               style:UIAlertActionStyleDestructive
                                             handler:^(UIAlertAction *_Nonnull action) {
                                                 CFPreferencesSetAppValue(CFSTR("BlockedIPs"),
                                                                          (__bridge CFArrayRef) @[],
                                                                          CFSTR("com.82flex.trollvnc"));
                                                 CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
-                                                [weakSelf tvncShowAlertWithTitle:@"Access Control"
-                                                                         message:@"All IPs unblocked."];
+                                                [weakSelf tvncShowAlertWithTitle:@"アクセス制御"
+                                                                         message:@"すべてのIPのブロックを解除しました。"];
                                             }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -872,9 +872,9 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
                              (__bridge CFNumberRef) @([[NSDate date] timeIntervalSince1970]),
                              CFSTR("com.82flex.trollvnc"));
     CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
-    [self tvncShowAlertWithTitle:@"Door Check"
-                         message:@"The check will run within 30 seconds. The screen will wake, open the "
-                                 @"SmartControlKey app, and lock again. The result is sent via Telegram."];
+    [self tvncShowAlertWithTitle:@"玄関ドア施錠確認"
+                         message:@"30秒以内に確認を実行します。画面が起きてスマートコントロールキーアプリを開き、"
+                                 @"結果がTelegramに届きます。"];
 }
 
 - (void)resetDefaults {
