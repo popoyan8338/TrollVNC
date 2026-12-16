@@ -3958,10 +3958,10 @@ static BOOL tvPowerState(int *levelOut) {
             if (!desc)
                 continue;
             NSDictionary *d = (__bridge NSDictionary *)desc;
-            if ([d[(__bridge NSString *)kIOPSPowerSourceStateKey] isEqualToString:(__bridge NSString *)kIOPSACPowerValue])
+            if ([d[@(kIOPSPowerSourceStateKey)] isEqualToString:@(kIOPSACPowerValue)])
                 onAC = YES;
-            NSNumber *cur = d[(__bridge NSString *)kIOPSCurrentCapacityKey];
-            NSNumber *max = d[(__bridge NSString *)kIOPSMaxCapacityKey];
+            NSNumber *cur = d[@(kIOPSCurrentCapacityKey)];
+            NSNumber *max = d[@(kIOPSMaxCapacityKey)];
             if (cur && max && max.intValue > 0 && levelOut)
                 *levelOut = (int)lround(100.0 * cur.doubleValue / max.doubleValue);
         }
