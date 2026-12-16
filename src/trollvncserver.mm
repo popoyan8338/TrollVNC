@@ -3800,11 +3800,47 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
     return 0;
 }
 
+
+// Terminate an app via FrontBoardServices so the next launch is fresh
+// (the YKK app otherwise falls into its sleep-mode screen).
+static void tvTerminateAppByBundleId(NSString *bundleId) {
+    @try {
+        Class cls = NSClassFromString(@"FBSSystemService");
+        if (!cls) {
+            dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_NOW);
+            cls = NSClassFromString(@"FBSSystemService");
+        }
+        id service = [cls performSelector:@selector(sharedService)];
+        SEL sel = @selector(terminateApplication:forReason:andReport:withDescription:);
+        if (service && [service respondsToSelector:sel]) {
+            NSMethodSignature *sig = [service methodSignatureForSelector:sel];
+            NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+            inv.target = service;
+            inv.selector = sel;
+            int reason = 1;
+            BOOL report = NO;
+            NSString *desc = nil;
+            [inv setArgument:&bundleId atIndex:2];
+            [inv setArgument:&reason atIndex:3];
+            [inv setArgument:&report atIndex:4];
+            [inv setArgument:&desc atIndex:5];
+            [inv invoke];
+            TVLog(@"DoorCheck: terminated %@", bundleId);
+        } else {
+            TVLog(@"DoorCheck: FBSSystemService terminate unavailable");
+        }
+    } @catch (NSException *e) {
+        TVLog(@"DoorCheck: terminate failed %@", e);
+    }
+}
+
 static void tvDoorCheckFinish(int state, BOOL isTest) {
     gDoorCheckRunning = NO;
     BOOL isFinal = gDoorCheckIsFinal;
     gDoorCheckIsFinal = NO;
-    // Re-lock the screen; the check woke the device.
+    // Kill the YKK app so the next check launches it fresh instead of
+    // landing on its sleep-mode screen, then re-lock the screen.
+    tvTerminateAppByBundleId(@"com.ykkap.SmartControlKey");
     [[STHIDEventGenerator sharedGenerator] hardwareLock];
     if (state == 1) {
         gDoorUnreadableStreak = 0;
