@@ -3747,6 +3747,7 @@ static BOOL tvLaunchAppByBundleId(NSString *bundleId) {
 
 // Counts green vs red pixels in the lock-icon region of a BGRA frame.
 // Returns 1 = locked (green), -1 = unlocked (red), 0 = unreadable.
+static long gDoorDiagGreen = 0, gDoorDiagRed = 0, gDoorDiagButton = 0, gDoorDiagButtonTotal = 0;
 static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_t bytesPerRow) {
     if (!buf || width <= 0 || height <= 0 || height < width)
         return 0; // portrait only
@@ -3776,6 +3777,7 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
         }
     }
     TVLog(@"DoorCheck: icon pixels green=%ld red=%ld", green, red);
+    gDoorDiagGreen = green; gDoorDiagRed = red;
     if (green > 200 && green > red * 3)
         return 1;
     if (red > 200 && red > green * 3)
@@ -3792,6 +3794,7 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
         }
     }
     TVLog(@"DoorCheck: sleep button pixels red=%ld/%ld", buttonRed, buttonSampled);
+    gDoorDiagButton = buttonRed; gDoorDiagButtonTotal = buttonSampled;
     if (buttonSampled > 0 && buttonRed > buttonSampled / 2)
         return 2;
     return 0;
@@ -3822,7 +3825,12 @@ static void tvDoorCheckFinish(int state, BOOL isTest) {
         TVLog(@"DoorCheck: could not read door state (streak %d)", gDoorUnreadableStreak);
         // A single unreadable result is often a Bluetooth hiccup; only
         // notify from the second consecutive failure (tests always report).
-        if (isTest || isFinal || gDoorUnreadableStreak >= 2)
+        if (isTest)
+            tvTelegramNotify([NSString stringWithFormat:
+                                          @"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。（診断: 緑%ld 赤%ld スリープボタン%ld/%ld）",
+                                          gDoorDiagGreen, gDoorDiagRed, gDoorDiagButton, gDoorDiagButtonTotal],
+                             nil);
+        else if (isFinal || gDoorUnreadableStreak >= 2)
             tvTelegramNotify(@"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。iPhone 8の画面とYKKアプリを確認してください。",
                              nil);
     }
@@ -3864,8 +3872,9 @@ static void tvRunDoorCheck(BOOL isTest) {
                     if (state == 2 && attempt < 2) {
                         // Sleep mode: tap "スリープモード解除" and read again.
                         TVLog(@"DoorCheck: sleep mode screen, tapping release button");
+                        CGFloat scale = frameW > 500 ? 2.0 : 1.0;
                         [[STHIDEventGenerator sharedGenerator]
-                            tap:CGPointMake(frameW * 0.5, frameH * 0.79)];
+                            tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.79 / scale)];
                         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
                                        dispatch_get_main_queue(), ^{
                                            grabFrame(attempt + 1);
