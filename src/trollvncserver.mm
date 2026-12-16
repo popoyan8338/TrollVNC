@@ -4015,6 +4015,8 @@ static double gPasscodeDiagHandled = 0;
 
 static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption);
 
+static NSString *gLastCameraError = nil;
+
 @interface TVPhotoGrabber : NSObject <AVCapturePhotoCaptureDelegate>
 @property(nonatomic, copy) void (^completion)(NSData *_Nullable jpeg);
 @property(nonatomic, strong) AVCaptureSession *session;
@@ -4037,7 +4039,6 @@ static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption);
 @end
 
 static TVPhotoGrabber *gPhotoGrabber = nil;
-static NSString *gLastCameraError = nil;
 
 static void tvCaptureFrontPhoto(void (^completion)(NSData *_Nullable jpeg)) {
     AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithDeviceType:AVCaptureDeviceTypeBuiltInWideAngleCamera
