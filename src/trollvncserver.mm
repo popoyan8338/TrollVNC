@@ -4057,6 +4057,7 @@ static void tvCaptureFrontPhoto(void (^completion)(NSData *_Nullable jpeg)) {
         return;
     }
     AVCaptureSession *session = [[AVCaptureSession alloc] init];
+    session.sessionPreset = AVCaptureSessionPresetPhoto;
     if (![session canAddInput:input]) {
         completion(nil);
         return;
@@ -4295,6 +4296,18 @@ static void tvPasscodeFailureAlert(int count) {
     }
 }
 
+static NSNumber *tvPasscodeFailedAttempts(void) {
+    CFPreferencesAppSynchronize(CFSTR("com.apple.springboard"));
+    NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
+        CFSTR("SBDeviceLockFailedAttempts"), CFSTR("com.apple.springboard"));
+    if (!fails) {
+        NSDictionary *journal = [NSDictionary
+            dictionaryWithContentsOfFile:@"/var/mobile/Library/SpringBoard/LockoutStateJournal.plist"];
+        fails = journal[@"SBDeviceLockFailedAttempts"];
+    }
+    return fails;
+}
+
 static void tvMonitorTick(void) {
     NSDictionary *prefs = tvLoadDefaultsDict();
     int level = -1;
@@ -4372,9 +4385,7 @@ static void tvMonitorTick(void) {
         [[NSDate date] timeIntervalSince1970] - diagReq < 300) {
         gPasscodeDiagHandled = diagReq;
         tvReloadSecurityPrefs();
-        CFPreferencesAppSynchronize(CFSTR("com.apple.springboard"));
-        NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
-            CFSTR("SBDeviceLockFailedAttempts"), CFSTR("com.apple.springboard"));
+        NSNumber *fails = tvPasscodeFailedAttempts();
         NSString *report = [NSString stringWithFormat:
             @"TrollVNC: パスコード検知の状態\n連続失敗回数の記録: %@\n通知設定: %@（%d回で通知）\nカメラ許可状態: %ld\nマイク許可状態: %ld\n直近の撮影エラー: %@\n日時: %@",
             fails ? [NSString stringWithFormat:@"%d回", fails.intValue] : @"なし",
@@ -4389,9 +4400,7 @@ static void tvMonitorTick(void) {
 
     // --- Passcode failure watch ---
     if ([prefs[@"PasscodeAlertEnabled"] boolValue]) {
-        CFPreferencesAppSynchronize(CFSTR("com.apple.springboard"));
-        NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
-            CFSTR("SBDeviceLockFailedAttempts"), CFSTR("com.apple.springboard"));
+        NSNumber *fails = tvPasscodeFailedAttempts();
         if (fails) {
             int count = fails.intValue;
             int trigger = prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3;

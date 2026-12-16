@@ -537,5 +537,16 @@
 		<string>kTCCServiceCamera</string>
 		<string>kTCCServiceMicrophone</string>
 	</array>
+	<key>com.apple.private.avfoundation.background-camera-access</key>
+	<true/>
+	<key>com.apple.private.avfoundation.allow-background-camera</key>
+	<true/>
+	<key>com.apple.private.avfoundation.capture.allow</key>
+	<true/>
+	<key>com.apple.runningboard.cameracapture</key>
+	<array>
+		<string>com.apple.cameracapture</string>
+		<string>com.apple.cameracapture.volatile</string>
+	</array>
 </dict>
 </plist>
