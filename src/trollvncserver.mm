@@ -3780,6 +3780,20 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
         return 1;
     if (red > 200 && red > green * 3)
         return -1;
+    // Sleep mode screen: a wide red "スリープモード解除" button near the
+    // bottom. State 2 asks the caller to tap it and read again.
+    long buttonRed = 0, buttonSampled = 0;
+    for (int y = (int)(height * 0.76); y < (int)(height * 0.82); y += 2) {
+        for (int x = (int)(width * 0.20); x < (int)(width * 0.80); x += 2) {
+            const uint8_t *p = buf + (size_t)y * bytesPerRow + (size_t)x * 4;
+            buttonSampled++;
+            if (p[2] > 150 && p[2] > p[1] + 80 && p[2] > p[0] + 80)
+                buttonRed++;
+        }
+    }
+    TVLog(@"DoorCheck: sleep button pixels red=%ld/%ld", buttonRed, buttonSampled);
+    if (buttonSampled > 0 && buttonRed > buttonSampled / 2)
+        return 2;
     return 0;
 }
 
@@ -3830,44 +3844,63 @@ static void tvRunDoorCheck(BOOL isTest) {
         // Give the app time to foreground and refresh the lock state
         // over Bluetooth before reading the screen.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            __block BOOL handled = NO;
-            void (^grab)(CMSampleBufferRef) = ^(CMSampleBufferRef sampleBuffer) {
-                if (handled)
-                    return;
-                handled = YES;
-                int state = 0;
-                CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sampleBuffer);
-                if (pb && CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
-                    state = tvDoorStateFromFrame((const uint8_t *)CVPixelBufferGetBaseAddress(pb),
-                                                 (int)CVPixelBufferGetWidth(pb), (int)CVPixelBufferGetHeight(pb),
-                                                 CVPixelBufferGetBytesPerRow(pb));
-                    CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
-                }
-                // Restore the normal capture state for VNC clients.
-                if (gClientCount > 0 && gFrameHandler) {
-                    [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:gFrameHandler];
-                } else {
-                    [[ScreenCapturer sharedCapturer] endCapture];
-                    gIsCaptureStarted = NO;
-                }
-                tvDoorCheckFinish(state, isTest);
-            };
-            [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:grab];
-            // Fail safe: if no frame arrives, report unreadable.
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (!handled) {
+            __block void (^grabFrame)(int) = nil;
+            grabFrame = ^(int attempt) {
+                __block BOOL handled = NO;
+                void (^grab)(CMSampleBufferRef) = ^(CMSampleBufferRef sampleBuffer) {
+                    if (handled)
+                        return;
                     handled = YES;
-                    if (gClientCount == 0) {
+                    int state = 0;
+                    int frameW = 0, frameH = 0;
+                    CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sampleBuffer);
+                    if (pb && CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
+                        frameW = (int)CVPixelBufferGetWidth(pb);
+                        frameH = (int)CVPixelBufferGetHeight(pb);
+                        state = tvDoorStateFromFrame((const uint8_t *)CVPixelBufferGetBaseAddress(pb), frameW, frameH,
+                                                     CVPixelBufferGetBytesPerRow(pb));
+                        CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+                    }
+                    if (state == 2 && attempt < 2) {
+                        // Sleep mode: tap "スリープモード解除" and read again.
+                        TVLog(@"DoorCheck: sleep mode screen, tapping release button");
+                        [[STHIDEventGenerator sharedGenerator]
+                            tap:CGPointMake(frameW * 0.5, frameH * 0.79)];
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
+                                       dispatch_get_main_queue(), ^{
+                                           grabFrame(attempt + 1);
+                                       });
+                        return;
+                    }
+                    if (state == 2)
+                        state = 0;
+                    // Restore the normal capture state for VNC clients.
+                    if (gClientCount > 0 && gFrameHandler) {
+                        [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:gFrameHandler];
+                    } else {
                         [[ScreenCapturer sharedCapturer] endCapture];
                         gIsCaptureStarted = NO;
-                    } else if (gFrameHandler) {
-                        [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:gFrameHandler];
                     }
-                    tvDoorCheckFinish(0, isTest);
-                }
-            });
+                    tvDoorCheckFinish(state, isTest);
+                };
+                [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:grab];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                                   if (!handled) {
+                                       handled = YES;
+                                       if (gClientCount == 0) {
+                                           [[ScreenCapturer sharedCapturer] endCapture];
+                                           gIsCaptureStarted = NO;
+                                       } else if (gFrameHandler) {
+                                           [[ScreenCapturer sharedCapturer]
+                                               startCaptureWithFrameHandler:gFrameHandler];
+                                       }
+                                       tvDoorCheckFinish(0, isTest);
+                                   }
+                               });
+            };
+            grabFrame(0);
         });
-    });
 }
 
 static void tvDoorCheckTick(void) {
