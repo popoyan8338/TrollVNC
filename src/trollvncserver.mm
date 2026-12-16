@@ -3904,8 +3904,6 @@ static void tvDoorCheckTick(void) {
 
 static void tvMonitorTick(void);
 
-static void tvMonitorTick(void);
-
 static void tvStartDoorCheckTimer(void) {
     static dispatch_source_t timer = NULL;
     if (timer)
