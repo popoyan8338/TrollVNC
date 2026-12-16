@@ -3715,6 +3715,8 @@ NS_INLINE void setupAlphaCursor(rfbScreenInfoPtr screen, int mode) {
 // must not require a passcode/biometric prompt to open the app.
 
 static BOOL gDoorCheckRunning = NO;
+static BOOL gDoorCheckIsFinal = NO;
+static int gDoorUnreadableStreak = 0;
 static double gDoorCheckLastTestHandled = 0;
 
 static BOOL tvLaunchAppByBundleId(NSString *bundleId) {
@@ -3783,19 +3785,32 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
 
 static void tvDoorCheckFinish(int state, BOOL isTest) {
     gDoorCheckRunning = NO;
+    BOOL isFinal = gDoorCheckIsFinal;
+    gDoorCheckIsFinal = NO;
     // Re-lock the screen; the check woke the device.
     [[STHIDEventGenerator sharedGenerator] hardwareLock];
     if (state == 1) {
+        gDoorUnreadableStreak = 0;
         TVLog(@"DoorCheck: door is locked");
         if (isTest)
             tvTelegramNotify(@"TrollVNC: 玄関ドア確認テスト。施錠されています。", nil);
+        else if (isFinal)
+            tvTelegramNotify(@"TrollVNC: 本日の施錠確認は終了しました。玄関ドアは施錠されています。", nil);
     } else if (state == -1) {
+        gDoorUnreadableStreak = 0;
         TVLog(@"DoorCheck: door is UNLOCKED");
-        tvTelegramNotify(@"TrollVNC: 玄関ドアが解錠されています。確認してください。", nil);
-    } else {
-        TVLog(@"DoorCheck: could not read door state");
-        tvTelegramNotify(@"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。iPhone 8の画面とYKKアプリを確認してください。",
+        // Notify on every check while unlocked, until it is locked again.
+        tvTelegramNotify(isFinal ? @"TrollVNC: 本日の施錠確認は終了しましたが、玄関ドアが解錠されています。確認してください。"
+                                 : @"TrollVNC: 玄関ドアが解錠されています。確認してください。",
                          nil);
+    } else {
+        gDoorUnreadableStreak++;
+        TVLog(@"DoorCheck: could not read door state (streak %d)", gDoorUnreadableStreak);
+        // A single unreadable result is often a Bluetooth hiccup; only
+        // notify from the second consecutive failure (tests always report).
+        if (isTest || isFinal || gDoorUnreadableStreak >= 2)
+            tvTelegramNotify(@"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。iPhone 8の画面とYKKアプリを確認してください。",
+                             nil);
     }
 }
 
@@ -3886,19 +3901,37 @@ static void tvDoorCheckTick(void) {
     BOOL dayEnabled = anyDayKey ? [prefs[dayKeys[c.weekday - 1]] boolValue] : (c.weekday >= 2 && c.weekday <= 6);
     if (!dayEnabled)
         return;
+    // Repeat checks from the start time until the end time, every
+    // DoorCheckIntervalMinutes (default 60; 0 = once a day at start).
+    int interval = prefs[@"DoorCheckIntervalMinutes"] ? [prefs[@"DoorCheckIntervalMinutes"] intValue] : 60;
+    int endHour = prefs[@"DoorCheckEndHour"] ? [prefs[@"DoorCheckEndHour"] intValue] : 18;
+    int endMinute = prefs[@"DoorCheckEndMinute"] ? [prefs[@"DoorCheckEndMinute"] intValue] : 0;
     int nowMin = (int)c.hour * 60 + (int)c.minute;
-    int targetMin = hour * 60 + minute;
-    if (nowMin < targetMin || nowMin >= targetMin + 60)
-        return; // run once within the hour after the target time
-
+    int startMin = hour * 60 + minute;
+    int endMin = endHour * 60 + endMinute;
+    if (interval <= 0)
+        endMin = startMin;
+    if (endMin < startMin)
+        endMin = startMin;
+    if (nowMin < startMin || nowMin > endMin + 30)
+        return; // outside today's window (30 min grace for the last slot)
+    int slotMin = startMin;
+    if (interval > 0) {
+        int k = (nowMin - startMin) / interval;
+        slotMin = startMin + k * interval;
+        if (slotMin > endMin)
+            slotMin = endMin;
+    }
     NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
     fmt.dateFormat = @"yyyy-MM-dd";
-    NSString *today = [fmt stringFromDate:now];
-    if ([prefs[@"DoorCheckLastRun"] isEqualToString:today])
+    NSString *slotKey = [NSString stringWithFormat:@"%@ %02d:%02d", [fmt stringFromDate:now], slotMin / 60,
+                                                   slotMin % 60];
+    if ([prefs[@"DoorCheckLastSlot"] isEqualToString:slotKey])
         return;
-    CFPreferencesSetAppValue(CFSTR("DoorCheckLastRun"), (__bridge CFStringRef)today,
+    CFPreferencesSetAppValue(CFSTR("DoorCheckLastSlot"), (__bridge CFStringRef)slotKey,
                              CFSTR("com.82flex.trollvnc"));
     CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    gDoorCheckIsFinal = (slotMin >= endMin);
     tvRunDoorCheck(NO);
 }
 
@@ -4089,6 +4122,132 @@ static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption) {
     [task resume];
 }
 
+
+@interface TVMovieGrabber : NSObject <AVCaptureFileOutputRecordingDelegate>
+@property(nonatomic, copy) void (^completion)(NSURL *_Nullable url);
+@property(nonatomic, strong) AVCaptureSession *session;
+@end
+
+@implementation TVMovieGrabber
+- (void)captureOutput:(AVCaptureFileOutput *)output
+    didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
+                        fromConnections:(NSArray<AVCaptureConnection *> *)connections
+                                  error:(NSError *)error {
+    [self.session stopRunning];
+    if (self.completion)
+        self.completion(error ? nil : outputFileURL);
+}
+@end
+
+static TVMovieGrabber *gMovieGrabber = nil;
+
+static void tvTelegramSendVideo(NSData *mp4, NSString *caption) {
+    NSString *token = nil;
+    NSString *chatId = nil;
+    @synchronized([NSNull null]) {
+        token = gTelegramBotToken;
+        chatId = gTelegramChatId;
+    }
+    if (!token.length || !chatId.length || !mp4.length)
+        return;
+    NSString *boundary = [NSString stringWithFormat:@"Boundary-%@", [[NSUUID UUID] UUIDString]];
+    NSMutableData *body = [NSMutableData data];
+    void (^field)(NSString *, NSString *) = ^(NSString *name, NSString *value) {
+        [body appendData:[[NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"%@\"\r\n\r\n%@\r\n",
+                                                     boundary, name, value] dataUsingEncoding:NSUTF8StringEncoding]];
+    };
+    field(@"chat_id", chatId);
+    field(@"caption", caption ?: @"");
+    [body appendData:[[NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"video\""
+                                                 @"; filename=\"video.mp4\"\r\nContent-Type: video/mp4\r\n\r\n",
+                                                 boundary] dataUsingEncoding:NSUTF8StringEncoding]];
+    [body appendData:mp4];
+    [body appendData:[[NSString stringWithFormat:@"\r\n--%@--\r\n", boundary] dataUsingEncoding:NSUTF8StringEncoding]];
+    NSMutableURLRequest *req = [NSMutableURLRequest
+        requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://api.telegram.org/bot%@/sendVideo",
+                                                                        token]]];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 60.0;
+    [req setValue:[NSString stringWithFormat:@"multipart/form-data; boundary=%@", boundary]
+        forHTTPHeaderField:@"Content-Type"];
+    NSURLSessionUploadTask *task = [[NSURLSession sharedSession]
+        uploadTaskWithRequest:req
+                     fromData:body
+            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                if (error)
+                    TVLog(@"Monitor: Telegram video failed (%@ %ld)", error.domain, (long)error.code);
+                else
+                    TVLog(@"Monitor: Telegram video sent (HTTP %ld)",
+                          (long)[(NSHTTPURLResponse *)response statusCode]);
+            }];
+    [task resume];
+}
+
+// Record a short front-camera clip (with audio when available) without
+// showing any preview. Completion receives the file URL or nil.
+static void tvCaptureFrontVideo(NSTimeInterval seconds, void (^completion)(NSURL *_Nullable url)) {
+    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithDeviceType:AVCaptureDeviceTypeBuiltInWideAngleCamera
+                                                                 mediaType:AVMediaTypeVideo
+                                                                  position:AVCaptureDevicePositionFront];
+    if (!device) {
+        completion(nil);
+        return;
+    }
+    NSError *err = nil;
+    AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&err];
+    if (!input) {
+        TVLog(@"Monitor: camera input failed (%@ %ld)", err.domain, (long)err.code);
+        completion(nil);
+        return;
+    }
+    AVCaptureSession *session = [[AVCaptureSession alloc] init];
+    session.sessionPreset = AVCaptureSessionPreset640x480;
+    if (![session canAddInput:input]) {
+        completion(nil);
+        return;
+    }
+    [session addInput:input];
+    AVCaptureDevice *mic = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];
+    if (mic) {
+        AVCaptureDeviceInput *micInput = [AVCaptureDeviceInput deviceInputWithDevice:mic error:nil];
+        if (micInput && [session canAddInput:micInput])
+            [session addInput:micInput];
+    }
+    AVCaptureMovieFileOutput *output = [[AVCaptureMovieFileOutput alloc] init];
+    if (![session canAddOutput:output]) {
+        completion(nil);
+        return;
+    }
+    [session addOutput:output];
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"trollvnc-passcode.mp4"];
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    NSURL *url = [NSURL fileURLWithPath:path];
+    gMovieGrabber = [[TVMovieGrabber alloc] init];
+    gMovieGrabber.session = session;
+    gMovieGrabber.completion = completion;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        [session startRunning];
+        [NSThread sleepForTimeInterval:0.5];
+        [output startRecordingToOutputFileURL:url recordingDelegate:gMovieGrabber];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)),
+                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                           if (output.isRecording)
+                               [output stopRecording];
+                       });
+    });
+    // Fail safe if the delegate never fires (e.g. camera denied while locked).
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((seconds + 10) * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+                       if (gMovieGrabber && gMovieGrabber.completion) {
+                           void (^cb)(NSURL *) = gMovieGrabber.completion;
+                           gMovieGrabber.completion = nil;
+                           [gMovieGrabber.session stopRunning];
+                           TVLog(@"Monitor: video capture timed out");
+                           cb(nil);
+                       }
+                   });
+}
+
 static void tvPasscodeFailureAlert(int count) {
     NSString *text = [NSString stringWithFormat:@"TrollVNC: iPhoneのパスコード認証に連続%d回失敗しました。\n日時: %@",
                                                 count, tvNowString()];
@@ -4099,6 +4258,17 @@ static void tvPasscodeFailureAlert(int count) {
         } else {
             TVLog(@"Monitor: no photo captured (camera unavailable while locked?)");
         }
+        // Then a 10-second clip, also without any on-screen preview.
+        tvCaptureFrontVideo(10, ^(NSURL *_Nullable url) {
+            NSData *mp4 = url ? [NSData dataWithContentsOfURL:url] : nil;
+            if (mp4.length) {
+                tvTelegramSendVideo(mp4, text);
+            } else {
+                TVLog(@"Monitor: no video captured (camera unavailable while locked?)");
+            }
+            if (url)
+                [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+        });
     });
 }
 

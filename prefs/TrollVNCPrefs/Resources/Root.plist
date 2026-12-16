@@ -206,7 +206,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>設定した曜日・時刻に端末が起きてスマートコントロールキーアプリを開き、玄関ドアの施錠状態を確認します。解錠状態、または確認できなかった場合にTelegramで通知します（施錠済みの場合は通知しません）。端末がドアとペアリング済みでBluetoothの届く場所にあることが必要です。パスコードの保存・自動入力・認証回避は行いません。</string>
+			<string>設定した曜日、確認時刻から終了時刻まで確認間隔ごとに端末が起きてスマートコントロールキーアプリを開き、玄関ドアの施錠状態を確認します。解錠状態の間は毎回Telegramで通知し、施錠済みの場合は終了時刻の最後の確認だけ報告します。確認できなかった場合は2回連続したときに通知します。端末がドアとペアリング済みでBluetoothの届く場所にあることが必要です。パスコードの保存・自動入力・認証回避は行いません。</string>
 			<key>label</key>
 			<string>玄関ドア施錠確認</string>
 		</dict>
@@ -253,6 +253,42 @@
 			<string>DoorCheckMinute</string>
 			<key>label</key>
 			<string>確認時刻（分）</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>60</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckIntervalMinutes</string>
+			<key>label</key>
+			<string>確認間隔（分、0で1日1回）</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>18</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckEndHour</string>
+			<key>label</key>
+			<string>終了時刻（時）</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>DoorCheckEndMinute</string>
+			<key>label</key>
+			<string>終了時刻（分）</string>
 		</dict>
 		<dict>
 			<key>cell</key>
