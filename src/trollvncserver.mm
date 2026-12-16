@@ -4260,40 +4260,25 @@ static void tvCaptureFrontVideo(NSTimeInterval seconds, void (^completion)(NSURL
                    });
 }
 
+
+// Background capture is blocked by the system (AVError -11803), so hand the
+// capture to the TrollVNC app in the foreground.
+static void tvRequestForegroundCapture(NSString *text) {
+    CFPreferencesSetAppValue(CFSTR("CaptureRequestText"), (__bridge CFStringRef)text,
+                             CFSTR("com.82flex.trollvnc"));
+    CFPreferencesSetAppValue(CFSTR("CaptureRequestTime"),
+                             (__bridge CFNumberRef) @([[NSDate date] timeIntervalSince1970]),
+                             CFSTR("com.82flex.trollvnc"));
+    CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    if (!tvLaunchAppByBundleId(@"com.82flex.TrollVNCApp"))
+        TVLog(@"Monitor: failed to launch app for foreground capture");
+}
+
 static void tvPasscodeFailureAlert(int count) {
     NSString *text = [NSString stringWithFormat:@"TrollVNC: iPhoneのパスコード認証に連続%d回失敗しました。\n日時: %@",
                                                 count, tvNowString()];
     tvTelegramNotify(text, nil);
-    NSDictionary *prefs = tvLoadDefaultsDict();
-    BOOL photoEnabled = prefs[@"PasscodePhotoEnabled"] ? [prefs[@"PasscodePhotoEnabled"] boolValue] : YES;
-    BOOL videoEnabled = prefs[@"PasscodeVideoEnabled"] ? [prefs[@"PasscodeVideoEnabled"] boolValue] : YES;
-    void (^captureVideo)(void) = ^{
-        if (!videoEnabled)
-            return;
-        // A 10-second clip, without any on-screen preview.
-        tvCaptureFrontVideo(10, ^(NSURL *_Nullable url) {
-            NSData *mp4 = url ? [NSData dataWithContentsOfURL:url] : nil;
-            if (mp4.length) {
-                tvTelegramSendVideo(mp4, text);
-            } else {
-                TVLog(@"Monitor: no video captured (camera unavailable while locked?)");
-            }
-            if (url)
-                [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-        });
-    };
-    if (photoEnabled) {
-        tvCaptureFrontPhoto(^(NSData *_Nullable jpeg) {
-            if (jpeg.length) {
-                tvTelegramSendPhoto(jpeg, text);
-            } else {
-                TVLog(@"Monitor: no photo captured (camera unavailable while locked?)");
-            }
-            captureVideo();
-        });
-    } else {
-        captureVideo();
-    }
+    tvRequestForegroundCapture(text);
 }
 
 static NSNumber *tvPasscodeFailedAttempts(void) {
@@ -4362,23 +4347,7 @@ static void tvMonitorTick(void) {
         tvReloadSecurityPrefs();
         NSString *text = [NSString stringWithFormat:@"TrollVNC: カメラ撮影テスト\n日時: %@", tvNowString()];
         tvTelegramNotify(text, nil);
-        tvCaptureFrontPhoto(^(NSData *_Nullable jpeg) {
-            if (jpeg.length) {
-                tvTelegramSendPhoto(jpeg, text);
-            } else {
-                tvTelegramNotify(@"TrollVNC: カメラ撮影テストで写真を撮れませんでした。", nil);
-            }
-            tvCaptureFrontVideo(10, ^(NSURL *_Nullable url) {
-                NSData *mp4 = url ? [NSData dataWithContentsOfURL:url] : nil;
-                if (mp4.length) {
-                    tvTelegramSendVideo(mp4, text);
-                } else {
-                    tvTelegramNotify(@"TrollVNC: カメラ撮影テストで動画を撮れませんでした。", nil);
-                }
-                if (url)
-                    [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-            });
-        });
+        tvRequestForegroundCapture(text);
     }
     double diagReq = [prefs[@"PasscodeDiagRequest"] doubleValue];
     if (diagReq > gPasscodeDiagHandled && diagReq > 0 &&
