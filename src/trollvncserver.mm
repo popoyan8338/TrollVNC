@@ -4010,6 +4010,8 @@ static double gPowerCandidateSince = 0;
 static BOOL gBatteryAlarmed = NO;
 static int gPasscodeFailLast = -1;
 static BOOL gPasscodeAlerted = NO;
+static double gCameraTestHandled = 0;
+static double gPasscodeDiagHandled = 0;
 
 static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption);
 
@@ -4328,6 +4330,50 @@ static void tvMonitorTick(void) {
                                                         level, threshold, tvNowString()],
                              nil);
         }
+    }
+
+    // --- Diagnostics requested from settings ---
+    double camReq = [prefs[@"CameraTestRequest"] doubleValue];
+    if (camReq > gCameraTestHandled && camReq > 0 &&
+        [[NSDate date] timeIntervalSince1970] - camReq < 300) {
+        gCameraTestHandled = camReq;
+        tvReloadSecurityPrefs();
+        NSString *text = [NSString stringWithFormat:@"TrollVNC: カメラ撮影テスト\n日時: %@", tvNowString()];
+        tvTelegramNotify(text, nil);
+        tvCaptureFrontPhoto(^(NSData *_Nullable jpeg) {
+            if (jpeg.length) {
+                tvTelegramSendPhoto(jpeg, text);
+            } else {
+                tvTelegramNotify(@"TrollVNC: カメラ撮影テストで写真を撮れませんでした。", nil);
+            }
+            tvCaptureFrontVideo(10, ^(NSURL *_Nullable url) {
+                NSData *mp4 = url ? [NSData dataWithContentsOfURL:url] : nil;
+                if (mp4.length) {
+                    tvTelegramSendVideo(mp4, text);
+                } else {
+                    tvTelegramNotify(@"TrollVNC: カメラ撮影テストで動画を撮れませんでした。", nil);
+                }
+                if (url)
+                    [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+            });
+        });
+    }
+    double diagReq = [prefs[@"PasscodeDiagRequest"] doubleValue];
+    if (diagReq > gPasscodeDiagHandled && diagReq > 0 &&
+        [[NSDate date] timeIntervalSince1970] - diagReq < 300) {
+        gPasscodeDiagHandled = diagReq;
+        tvReloadSecurityPrefs();
+        NSDictionary *sb = [NSDictionary
+            dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
+        NSNumber *fails = sb[@"SBDeviceLockFailedAttempts"];
+        NSString *report = [NSString stringWithFormat:
+            @"TrollVNC: パスコード検知の状態\n設定ファイル読取: %@\n連続失敗回数の記録: %@\n通知設定: %@（%d回で通知）\n日時: %@",
+            sb ? @"可" : @"不可",
+            fails ? [NSString stringWithFormat:@"%d回", fails.intValue] : @"なし",
+            [prefs[@"PasscodeAlertEnabled"] boolValue] ? @"オン" : @"オフ",
+            prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3,
+            tvNowString()];
+        tvTelegramNotify(report, nil);
     }
 
     // --- Passcode failure watch ---

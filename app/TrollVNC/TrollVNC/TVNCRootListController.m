@@ -877,6 +877,26 @@ NS_INLINE BOOL TVNCIsValidBindHostLiteral(NSString *host) {
                                  @"結果がTelegramに届きます。"];
 }
 
+- (void)runCameraTest {
+    [self.view endEditing:YES];
+    CFPreferencesSetAppValue(CFSTR("CameraTestRequest"),
+                             (__bridge CFNumberRef) @([[NSDate date] timeIntervalSince1970]),
+                             CFSTR("com.82flex.trollvnc"));
+    CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    [self tvncShowAlertWithTitle:@"カメラ撮影テスト"
+                         message:@"写真と10秒動画を撮影してTelegramへ送ります。撮れない場合は理由もTelegramへ届きます。"];
+}
+
+- (void)runPasscodeDiag {
+    [self.view endEditing:YES];
+    CFPreferencesSetAppValue(CFSTR("PasscodeDiagRequest"),
+                             (__bridge CFNumberRef) @([[NSDate date] timeIntervalSince1970]),
+                             CFSTR("com.82flex.trollvnc"));
+    CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    [self tvncShowAlertWithTitle:@"パスコード検知の状態確認"
+                         message:@"検知の状態をTelegramへ送ります。"];
+}
+
 - (void)resetDefaults {
     NSString *title = NSLocalizedStringFromTableInBundle(@"Reset to Defaults", @"Localizable", self.bundle, nil);
     NSString *message = NSLocalizedStringFromTableInBundle(

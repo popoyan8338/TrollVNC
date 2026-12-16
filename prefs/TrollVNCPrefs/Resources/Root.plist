@@ -479,6 +479,22 @@
 			<string>失敗時に動画を撮影（10秒）</string>
 		</dict>
 		<dict>
+			<key>action</key>
+			<string>runCameraTest</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>カメラ撮影テスト</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>runPasscodeDiag</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>パスコード検知の状態確認</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
