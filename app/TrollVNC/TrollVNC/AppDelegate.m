@@ -221,9 +221,15 @@ static void TVHandleCaptureRequest(void) {
 #import "GitHubReleaseUpdater.h"
 #endif
 
+static void TVCaptureDarwinCallback(CFNotificationCenterRef center, void *observer, CFStringRef name,
+                                    const void *object, CFDictionaryRef userInfo);
+
 @implementation AppDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+                                    TVCaptureDarwinCallback, CFSTR("com.82flex.trollvnc.capture"), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
     // Override point for customization after application launch.
     [[TVNCServiceCoordinator sharedCoordinator] registerServiceMonitor];
     [[TVNCHotspotManager sharedManager] registerWithName:@"TrollVNC"];
@@ -243,6 +249,13 @@ static void TVHandleCaptureRequest(void) {
 #endif
 
     return YES;
+}
+
+static void TVCaptureDarwinCallback(CFNotificationCenterRef center, void *observer, CFStringRef name,
+                                    const void *object, CFDictionaryRef userInfo) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        TVHandleCaptureRequest();
+    });
 }
 
 - (void)applicationDidBecomeActive:(UIApplication *)application {

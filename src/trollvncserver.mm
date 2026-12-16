@@ -4304,6 +4304,11 @@ static void tvRequestForegroundCapture(NSString *text) {
                              (__bridge CFNumberRef) @([[NSDate date] timeIntervalSince1970]),
                              CFSTR("com.82flex.trollvnc"));
     CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
+    // If the app is already in the foreground (e.g. the test button was
+    // pressed in its own settings), launching does nothing and
+    // applicationDidBecomeActive never fires; notify it directly too.
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                         CFSTR("com.82flex.trollvnc.capture"), NULL, NULL, true);
     if (!tvLaunchAppByBundleId(@"com.82flex.TrollVNCApp"))
         TVLog(@"Monitor: failed to launch app for foreground capture");
 }
