@@ -456,6 +456,30 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>PasscodePhotoEnabled</string>
+			<key>label</key>
+			<string>失敗時に写真を撮影</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.82flex.trollvnc</string>
+			<key>key</key>
+			<string>PasscodeVideoEnabled</string>
+			<key>label</key>
+			<string>失敗時に動画を撮影（10秒）</string>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
 			<string>接続中にVNCクライアントとテキストクリップボードを同期します。不要な場合は無効にしてください。</string>

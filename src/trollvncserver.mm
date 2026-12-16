@@ -4252,13 +4252,13 @@ static void tvPasscodeFailureAlert(int count) {
     NSString *text = [NSString stringWithFormat:@"TrollVNC: iPhoneのパスコード認証に連続%d回失敗しました。\n日時: %@",
                                                 count, tvNowString()];
     tvTelegramNotify(text, nil);
-    tvCaptureFrontPhoto(^(NSData *_Nullable jpeg) {
-        if (jpeg.length) {
-            tvTelegramSendPhoto(jpeg, text);
-        } else {
-            TVLog(@"Monitor: no photo captured (camera unavailable while locked?)");
-        }
-        // Then a 10-second clip, also without any on-screen preview.
+    NSDictionary *prefs = tvLoadDefaultsDict();
+    BOOL photoEnabled = prefs[@"PasscodePhotoEnabled"] ? [prefs[@"PasscodePhotoEnabled"] boolValue] : YES;
+    BOOL videoEnabled = prefs[@"PasscodeVideoEnabled"] ? [prefs[@"PasscodeVideoEnabled"] boolValue] : YES;
+    void (^captureVideo)(void) = ^{
+        if (!videoEnabled)
+            return;
+        // A 10-second clip, without any on-screen preview.
         tvCaptureFrontVideo(10, ^(NSURL *_Nullable url) {
             NSData *mp4 = url ? [NSData dataWithContentsOfURL:url] : nil;
             if (mp4.length) {
@@ -4269,7 +4269,19 @@ static void tvPasscodeFailureAlert(int count) {
             if (url)
                 [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
         });
-    });
+    };
+    if (photoEnabled) {
+        tvCaptureFrontPhoto(^(NSData *_Nullable jpeg) {
+            if (jpeg.length) {
+                tvTelegramSendPhoto(jpeg, text);
+            } else {
+                TVLog(@"Monitor: no photo captured (camera unavailable while locked?)");
+            }
+            captureVideo();
+        });
+    } else {
+        captureVideo();
+    }
 }
 
 static void tvMonitorTick(void) {
