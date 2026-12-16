@@ -4025,13 +4025,19 @@ static void tvTelegramSendPhoto(NSData *jpeg, NSString *caption);
     didFinishProcessingPhoto:(AVCapturePhoto *)photo
                        error:(NSError *)error {
     NSData *data = error ? nil : [photo fileDataRepresentation];
+    if (error)
+        gLastCameraError = [NSString stringWithFormat:@"%@ %ld %@", error.domain, (long)error.code,
+                                                       error.localizedDescription ?: @""];
     [self.session stopRunning];
-    if (self.completion)
-        self.completion(data);
+    void (^cb)(NSData *) = self.completion;
+    self.completion = nil;
+    if (cb)
+        cb(data);
 }
 @end
 
 static TVPhotoGrabber *gPhotoGrabber = nil;
+static NSString *gLastCameraError = nil;
 
 static void tvCaptureFrontPhoto(void (^completion)(NSData *_Nullable jpeg)) {
     AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithDeviceType:AVCaptureDeviceTypeBuiltInWideAngleCamera
@@ -4044,6 +4050,7 @@ static void tvCaptureFrontPhoto(void (^completion)(NSData *_Nullable jpeg)) {
     NSError *err = nil;
     AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&err];
     if (!input) {
+        gLastCameraError = [NSString stringWithFormat:@"input %@ %ld %@", err.domain, (long)err.code, err.localizedDescription ?: @""];
         TVLog(@"Monitor: camera input failed (%@ %ld)", err.domain, (long)err.code);
         completion(nil);
         return;
@@ -4076,6 +4083,7 @@ static void tvCaptureFrontPhoto(void (^completion)(NSData *_Nullable jpeg)) {
             void (^cb)(NSData *) = gPhotoGrabber.completion;
             gPhotoGrabber.completion = nil;
             [gPhotoGrabber.session stopRunning];
+            gLastCameraError = @"timeout";
             TVLog(@"Monitor: camera capture timed out");
             cb(nil);
         }
@@ -4363,24 +4371,26 @@ static void tvMonitorTick(void) {
         [[NSDate date] timeIntervalSince1970] - diagReq < 300) {
         gPasscodeDiagHandled = diagReq;
         tvReloadSecurityPrefs();
-        NSDictionary *sb = [NSDictionary
-            dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
-        NSNumber *fails = sb[@"SBDeviceLockFailedAttempts"];
+        CFPreferencesAppSynchronize(CFSTR("com.apple.springboard"));
+        NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
+            CFSTR("SBDeviceLockFailedAttempts"), CFSTR("com.apple.springboard"));
         NSString *report = [NSString stringWithFormat:
-            @"TrollVNC: パスコード検知の状態\n設定ファイル読取: %@\n連続失敗回数の記録: %@\n通知設定: %@（%d回で通知）\n日時: %@",
-            sb ? @"可" : @"不可",
+            @"TrollVNC: パスコード検知の状態\n連続失敗回数の記録: %@\n通知設定: %@（%d回で通知）\nカメラ許可状態: %ld\nマイク許可状態: %ld\n直近の撮影エラー: %@\n日時: %@",
             fails ? [NSString stringWithFormat:@"%d回", fails.intValue] : @"なし",
             [prefs[@"PasscodeAlertEnabled"] boolValue] ? @"オン" : @"オフ",
             prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3,
+            (long)[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo],
+            (long)[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio],
+            gLastCameraError ?: @"なし",
             tvNowString()];
         tvTelegramNotify(report, nil);
     }
 
     // --- Passcode failure watch ---
     if ([prefs[@"PasscodeAlertEnabled"] boolValue]) {
-        NSDictionary *sb = [NSDictionary
-            dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.apple.springboard.plist"];
-        NSNumber *fails = sb[@"SBDeviceLockFailedAttempts"];
+        CFPreferencesAppSynchronize(CFSTR("com.apple.springboard"));
+        NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
+            CFSTR("SBDeviceLockFailedAttempts"), CFSTR("com.apple.springboard"));
         if (fails) {
             int count = fails.intValue;
             int trigger = prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3;
