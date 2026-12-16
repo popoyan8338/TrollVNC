@@ -3901,6 +3901,7 @@ static void tvRunDoorCheck(BOOL isTest) {
             };
             grabFrame(0);
         });
+    });
 }
 
 static void tvDoorCheckTick(void) {
