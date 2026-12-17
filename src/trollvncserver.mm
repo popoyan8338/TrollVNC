@@ -3787,7 +3787,7 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
     // Sleep mode screen: a wide red "スリープモード解除" button near the
     // bottom. State 2 asks the caller to tap it and read again.
     long buttonRed = 0, buttonSampled = 0;
-    for (int y = (int)(height * 0.76); y < (int)(height * 0.82); y += 2) {
+    for (int y = (int)(height * 0.80); y < (int)(height * 0.85); y += 2) {
         for (int x = (int)(width * 0.20); x < (int)(width * 0.80); x += 2) {
             const uint8_t *p = buf + (size_t)y * bytesPerRow + (size_t)x * 4;
             buttonSampled++;
@@ -3938,7 +3938,7 @@ static void tvRunDoorCheck(BOOL isTest) {
                         TVLog(@"DoorCheck: sleep mode screen, tapping release button");
                         CGFloat scale = frameW > 500 ? 2.0 : 1.0;
                         [[STHIDEventGenerator sharedGenerator]
-                            tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.79 / scale)];
+                            tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.825 / scale)];
                         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
                                        dispatch_get_main_queue(), ^{
                                            grabFrame(attempt + 1);
