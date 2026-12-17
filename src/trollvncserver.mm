@@ -42,6 +42,8 @@
 #import <rfb/rfb.h>
 #import <string>
 #import <sys/socket.h>
+#import <libproc.h>
+#import <signal.h>
 #import <sys/sysctl.h>
 #import <time.h>
 #import <unistd.h>
@@ -3801,8 +3803,9 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
 }
 
 
-// Terminate an app via FrontBoardServices so the next launch is fresh
-// (the YKK app otherwise falls into its sleep-mode screen).
+// Terminate an app so the next launch is fresh (the YKK app otherwise
+// falls into its sleep-mode screen). FrontBoardServices first, then a
+// direct process kill as fallback.
 static void tvTerminateAppByBundleId(NSString *bundleId) {
     @try {
         Class cls = NSClassFromString(@"FBSSystemService");
@@ -3825,13 +3828,38 @@ static void tvTerminateAppByBundleId(NSString *bundleId) {
             [inv setArgument:&report atIndex:4];
             [inv setArgument:&desc atIndex:5];
             [inv invoke];
-            TVLog(@"DoorCheck: terminated %@", bundleId);
+            TVLog(@"DoorCheck: FBSSystemService terminate %@", bundleId);
         } else {
             TVLog(@"DoorCheck: FBSSystemService terminate unavailable");
         }
     } @catch (NSException *e) {
-        TVLog(@"DoorCheck: terminate failed %@", e);
+        TVLog(@"DoorCheck: FBSSystemService terminate failed %@", e);
     }
+    // Fallback: find the app process by its executable path and kill it.
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0};
+    size_t size = 0;
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0 || size == 0)
+        return;
+    struct kinfo_proc *procs = (struct kinfo_proc *)malloc(size);
+    if (!procs)
+        return;
+    if (sysctl(mib, 4, procs, &size, NULL, 0) == 0) {
+        int count = (int)(size / sizeof(struct kinfo_proc));
+        for (int i = 0; i < count; i++) {
+            pid_t pid = procs[i].kp_proc.p_pid;
+            if (pid <= 1 || pid == getpid())
+                continue;
+            char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
+            if (proc_pidpath(pid, pathbuf, sizeof(pathbuf)) <= 0)
+                continue;
+            NSString *path = [NSString stringWithUTF8String:pathbuf];
+            if ([path containsString:@"SmartControlKey.app/"]) {
+                int rc = kill(pid, SIGKILL);
+                TVLog(@"DoorCheck: kill %@ pid=%d rc=%d errno=%d", path, pid, rc, errno);
+            }
+        }
+    }
+    free(procs);
 }
 
 static void tvDoorCheckFinish(int state, BOOL isTest) {
