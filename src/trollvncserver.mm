@@ -4401,6 +4401,30 @@ static void tvPasscodeFailureAlert(int count) {
     tvRequestForegroundCapture(text);
 }
 
+
+static NSString *tvPasscodeDiagDetail(void) {
+    NSMutableString *out = [NSMutableString string];
+    NSArray<NSString *> *paths = @[
+        @"/var/mobile/Library/Preferences/com.apple.springboard.plist",
+        @"/var/mobile/Library/SpringBoard/LockoutStateJournal.plist",
+    ];
+    for (NSString *path in paths) {
+        NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:path];
+        [out appendFormat:@"\n%@: %@", path.lastPathComponent, dict ? @"読取可" : @"読取不可"];
+        if (dict) {
+            NSMutableArray<NSString *> *keys = [NSMutableArray array];
+            for (NSString *key in dict.allKeys) {
+                if ([key.lowercaseString containsString:@"lock"] ||
+                    [key.lowercaseString containsString:@"attempt"] ||
+                    [key.lowercaseString containsString:@"fail"])
+                    [keys addObject:[NSString stringWithFormat:@"%@=%@", key, dict[key]]];
+            }
+            [out appendFormat:@" [%@]", keys.count ? [keys componentsJoinedByString:@", "] : @"該当キーなし"];
+        }
+    }
+    return out;
+}
+
 static NSNumber *tvPasscodeFailedAttempts(void) {
     CFPreferencesAppSynchronize(CFSTR("com.apple.springboard"));
     NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
@@ -4476,13 +4500,14 @@ static void tvMonitorTick(void) {
         tvReloadSecurityPrefs();
         NSNumber *fails = tvPasscodeFailedAttempts();
         NSString *report = [NSString stringWithFormat:
-            @"TrollVNC: パスコード検知の状態\n連続失敗回数の記録: %@\n通知設定: %@（%d回で通知）\nカメラ許可状態: %ld\nマイク許可状態: %ld\n直近の撮影エラー: %@\n日時: %@",
+            @"TrollVNC: パスコード検知の状態\n連続失敗回数の記録: %@\n通知設定: %@（%d回で通知）\nカメラ許可状態: %ld\nマイク許可状態: %ld\n直近の撮影エラー: %@%@\n日時: %@",
             fails ? [NSString stringWithFormat:@"%d回", fails.intValue] : @"なし",
             [prefs[@"PasscodeAlertEnabled"] boolValue] ? @"オン" : @"オフ",
             prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3,
             (long)[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo],
             (long)[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio],
             gLastCameraError ?: @"なし",
+            tvPasscodeDiagDetail(),
             tvNowString()];
         tvTelegramNotify(report, nil);
     }
