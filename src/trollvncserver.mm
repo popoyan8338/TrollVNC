@@ -4405,8 +4405,10 @@ static void tvPasscodeFailureAlert(int count) {
 static NSString *tvPasscodeDiagDetail(void) {
     NSMutableString *out = [NSMutableString string];
     NSArray<NSString *> *paths = @[
-        @"/var/mobile/Library/Preferences/com.apple.springboard.plist",
         @"/var/mobile/Library/SpringBoard/LockoutStateJournal.plist",
+        @"/var/keybags/LockoutState.journal.plist",
+        @"/var/mobile/Library/Preferences/com.apple.springboard.lockstate.plist",
+        @"/var/mobile/Library/SpringBoard/LockoutState.journal.plist",
     ];
     for (NSString *path in paths) {
         NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:path];
@@ -4414,9 +4416,7 @@ static NSString *tvPasscodeDiagDetail(void) {
         if (dict) {
             NSMutableArray<NSString *> *keys = [NSMutableArray array];
             for (NSString *key in dict.allKeys) {
-                if ([key.lowercaseString containsString:@"lock"] ||
-                    [key.lowercaseString containsString:@"attempt"] ||
-                    [key.lowercaseString containsString:@"fail"])
+                if ([key hasPrefix:@"SBDeviceLock"])
                     [keys addObject:[NSString stringWithFormat:@"%@=%@", key, dict[key]]];
             }
             [out appendFormat:@" [%@]", keys.count ? [keys componentsJoinedByString:@", "] : @"該当キーなし"];
@@ -4430,9 +4430,17 @@ static NSNumber *tvPasscodeFailedAttempts(void) {
     NSNumber *fails = (__bridge_transfer NSNumber *)CFPreferencesCopyAppValue(
         CFSTR("SBDeviceLockFailedAttempts"), CFSTR("com.apple.springboard"));
     if (!fails) {
-        NSDictionary *journal = [NSDictionary
-            dictionaryWithContentsOfFile:@"/var/mobile/Library/SpringBoard/LockoutStateJournal.plist"];
-        fails = journal[@"SBDeviceLockFailedAttempts"];
+        for (NSString *path in @[
+        @"/var/mobile/Library/SpringBoard/LockoutStateJournal.plist",
+        @"/var/keybags/LockoutState.journal.plist",
+        @"/var/mobile/Library/Preferences/com.apple.springboard.lockstate.plist",
+        @"/var/mobile/Library/SpringBoard/LockoutState.journal.plist",
+    ]) {
+            NSDictionary *journal = [NSDictionary dictionaryWithContentsOfFile:path];
+            fails = journal[@"SBDeviceLockFailedAttempts"];
+            if (fails)
+                break;
+        }
     }
     return fails;
 }
