@@ -4382,8 +4382,16 @@ static void tvRequestForegroundCapture(NSString *text) {
     // applicationDidBecomeActive never fires; notify it directly too.
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                          CFSTR("com.82flex.trollvnc.capture"), NULL, NULL, true);
-    if (!tvLaunchAppByBundleId(@"com.82flex.TrollVNCApp"))
-        TVLog(@"Monitor: failed to launch app for foreground capture");
+    // Wake the device first; from the lock screen the app cannot come to
+    // the foreground on its own.
+    [[STHIDEventGenerator sharedGenerator] hardwareUnlock];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!tvLaunchAppByBundleId(@"com.82flex.TrollVNCApp"))
+            TVLog(@"Monitor: failed to launch app for foreground capture");
+        // The app may already be running behind the lock screen; notify again.
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFSTR("com.82flex.trollvnc.capture"), NULL, NULL, true);
+    });
 }
 
 static void tvPasscodeFailureAlert(int count) {
