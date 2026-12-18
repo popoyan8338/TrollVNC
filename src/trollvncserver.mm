@@ -44,6 +44,8 @@
 #import <sys/socket.h>
 #import <libproc.h>
 #import <signal.h>
+#import <notify.h>
+#import <dlfcn.h>
 #import <sys/sysctl.h>
 #import <time.h>
 #import <unistd.h>
@@ -4043,6 +4045,7 @@ static void tvDoorCheckTick(void) {
 }
 
 static void tvMonitorTick(void);
+static void tvStartLockTouchWatch(void);
 
 static void tvStartDoorCheckTimer(void) {
     static dispatch_source_t timer = NULL;
@@ -4059,6 +4062,7 @@ static void tvStartDoorCheckTimer(void) {
     });
     dispatch_resume(timer);
     TVLog(@"DoorCheck: timer started");
+    tvStartLockTouchWatch();
 }
 
 #pragma mark - Device Monitor (power, battery, passcode failures)
@@ -4443,6 +4447,85 @@ static NSNumber *tvPasscodeFailedAttempts(void) {
         }
     }
     return fails;
+}
+
+
+#pragma mark - Lock screen touch watch
+
+// The passcode failure counter is not readable on this device, so watch
+// for touch operation while the device is locked instead. Many touches
+// in a short window while locked trigger the same warning + capture.
+static int gLockStateToken = 0;
+static NSMutableArray<NSNumber *> *gLockTouches = nil;
+static double gLockTouchLastAlert = 0;
+
+static BOOL tvDeviceLocked(void) {
+    uint64_t state = 0;
+    if (gLockStateToken && notify_get_state(gLockStateToken, &state) == NOTIFY_STATUS_OK)
+        return state != 0;
+    return NO;
+}
+
+static void tvLockTouchEvent(void) {
+    if (gDoorCheckRunning || !tvDeviceLocked())
+        return;
+    NSDictionary *prefs = tvLoadDefaultsDict();
+    if (![prefs[@"PasscodeAlertEnabled"] boolValue])
+        return;
+    double now = [[NSDate date] timeIntervalSince1970];
+    if (!gLockTouches)
+        gLockTouches = [NSMutableArray array];
+    [gLockTouches addObject:@(now)];
+    while (gLockTouches.count && now - gLockTouches.firstObject.doubleValue > 60)
+        [gLockTouches removeObjectAtIndex:0];
+    int trigger = prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3;
+    int needed = MAX(8, trigger * 4);
+    if ((int)gLockTouches.count >= needed && now - gLockTouchLastAlert > 600) {
+        gLockTouchLastAlert = now;
+        [gLockTouches removeAllObjects];
+        tvReloadSecurityPrefs();
+        NSString *text = [NSString stringWithFormat:
+            @"TrollVNC: ロック画面が操作されています（1分間に%d回以上のタッチ）。\n日時: %@",
+            needed, tvNowString()];
+        tvTelegramNotify(text, nil);
+        tvRequestForegroundCapture(text);
+    }
+}
+
+typedef void *IOHIDEventSystemClientRef;
+typedef void (*TVHIDEventCallback)(void *target, void *refcon, void *sender, void *event);
+static void tvHIDCallback(void *target, void *refcon, void *sender, void *event) {
+    // IOHIDEventGetType: 11 = digitizer (touch)
+    static uint32_t (*getType)(void *) = NULL;
+    if (!getType)
+        getType = (uint32_t (*)(void *))dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
+    if (getType && getType(event) == 11)
+        dispatch_async(dispatch_get_main_queue(), ^{ tvLockTouchEvent(); });
+}
+
+static void tvStartLockTouchWatch(void) {
+    static BOOL started = NO;
+    if (started)
+        return;
+    started = YES;
+    notify_register_check("com.apple.springboard.lockstate", &gLockStateToken);
+    void *(*create)(CFAllocatorRef) = (void *(*)(CFAllocatorRef))dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
+    void (*setCallback)(void *, TVHIDEventCallback, void *, void *) =
+        (void (*)(void *, TVHIDEventCallback, void *, void *))dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback");
+    void (*schedule)(void *, CFRunLoopRef, CFStringRef) =
+        (void (*)(void *, CFRunLoopRef, CFStringRef))dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop");
+    if (!create || !setCallback || !schedule) {
+        TVLog(@"LockTouch: HID monitor symbols unavailable");
+        return;
+    }
+    void *client = create(kCFAllocatorDefault);
+    if (!client) {
+        TVLog(@"LockTouch: HID client creation failed");
+        return;
+    }
+    setCallback(client, tvHIDCallback, NULL, NULL);
+    schedule(client, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
+    TVLog(@"LockTouch: watch started (locked=%d)", tvDeviceLocked());
 }
 
 static void tvMonitorTick(void) {
