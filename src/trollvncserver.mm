@@ -4503,7 +4503,6 @@ static void tvLockTouchEvent(void) {
     }
 }
 
-typedef void *IOHIDEventSystemClientRef;
 typedef void (*TVHIDEventCallback)(void *target, void *refcon, void *sender, void *event);
 static void tvHIDCallback(void *target, void *refcon, void *sender, void *event) {
     // IOHIDEventGetType: 11 = digitizer (touch)
