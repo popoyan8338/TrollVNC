@@ -4436,6 +4436,61 @@ static void tvSendScreenScreenshot(NSString *caption) {
     });
 }
 
+
+// Locked-device photo via the system Camera app, which iOS allows on the
+// lock screen. Launch it, switch to the front camera, tap the shutter,
+// then send the newest photo from DCIM. Coordinates are iPhone 8 points.
+static NSString *tvNewestDCIMPhoto(NSTimeInterval after) {
+    NSString *best = nil;
+    NSTimeInterval bestTime = after;
+    NSDirectoryEnumerator *en = [[NSFileManager defaultManager]
+        enumeratorAtPath:@"/var/mobile/Media/DCIM"];
+    for (NSString *rel in en) {
+        NSString *ext = rel.pathExtension.lowercaseString;
+        if (![ext isEqualToString:@"jpg"] && ![ext isEqualToString:@"jpeg"] &&
+            ![ext isEqualToString:@"heic"] && ![ext isEqualToString:@"png"])
+            continue;
+        NSString *full = [@"/var/mobile/Media/DCIM" stringByAppendingPathComponent:rel];
+        NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:full error:nil];
+        NSTimeInterval t = [attrs[NSFileModificationDate] timeIntervalSince1970];
+        if (t > bestTime) {
+            bestTime = t;
+            best = full;
+        }
+    }
+    return best;
+}
+
+static void tvLockedCameraCapture(NSString *caption) {
+    NSTimeInterval start = [[NSDate date] timeIntervalSince1970] - 2;
+    [[STHIDEventGenerator sharedGenerator] hardwareUnlock];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!tvLaunchAppByBundleId(@"com.apple.camera")) {
+            TVLog(@"LockTouch: camera app launch failed");
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            // Switch to front camera (bottom-right), then shutter (bottom-center).
+            [[STHIDEventGenerator sharedGenerator] tap:CGPointMake(330, 600)];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [[STHIDEventGenerator sharedGenerator] tap:CGPointMake(187, 600)];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    NSString *path = tvNewestDCIMPhoto(start);
+                    NSData *data = path ? [NSData dataWithContentsOfFile:path] : nil;
+                    if (data.length > 0) {
+                        TVLog(@"LockTouch: sending camera photo %@", path);
+                        tvTelegramSendPhoto(data, caption);
+                    } else {
+                        TVLog(@"LockTouch: no new DCIM photo found");
+                        tvTelegramNotify(@"TrollVNC: ロック中の写真撮影に失敗しました（新しい写真が見つかりません）。", nil);
+                    }
+                    [[STHIDEventGenerator sharedGenerator] hardwareLock];
+                });
+            });
+        });
+    });
+}
+
 // Background capture is blocked by the system (AVError -11803), so hand the
 // capture to the TrollVNC app in the foreground.
 static void tvRequestForegroundCapture(NSString *text) {
@@ -4553,7 +4608,7 @@ static void tvLockTouchEvent(void) {
             needed, tvNowString()];
         tvTelegramNotify(text, nil);
         tvSendScreenScreenshot(text);
-        tvRequestForegroundCapture(text);
+        tvLockedCameraCapture(text);
     }
 }
 
