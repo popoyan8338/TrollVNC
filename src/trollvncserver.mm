@@ -3753,6 +3753,7 @@ static BOOL tvLaunchAppByBundleId(NSString *bundleId) {
 
 // Counts green vs red pixels in the lock-icon region of a BGRA frame.
 // Returns 1 = locked (green), -1 = unlocked (red), 0 = unreadable.
+static void tvSendScreenScreenshot(NSString *caption);
 static long gDoorDiagGreen = 0, gDoorDiagRed = 0, gDoorDiagButton = 0, gDoorDiagButtonTotal = 0;
 static long gKillDiagProcs = 0, gKillDiagMatched = 0, gKillDiagKilled = 0;
 static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_t bytesPerRow) {
@@ -3951,6 +3952,8 @@ static void tvRunDoorCheck(BOOL isTest) {
                     if (state == 2 && attempt < 2) {
                         // Sleep mode: tap "スリープモード解除" and read again.
                         TVLog(@"DoorCheck: sleep mode screen, tapping release button");
+                        if (isTest)
+                            tvSendScreenScreenshot(@"TrollVNC: スリープ画面を検出（診断）");
                         CGFloat scale = frameW > 500 ? 2.0 : 1.0;
                         [[STHIDEventGenerator sharedGenerator]
                             tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.84 / scale)];
@@ -4467,9 +4470,11 @@ static void tvLockedCameraCapture(NSString *caption) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!tvLaunchAppByBundleId(@"com.apple.camera")) {
             TVLog(@"LockTouch: camera app launch failed");
+            tvTelegramNotify(@"TrollVNC: カメラアプリを起動できませんでした。", nil);
             return;
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            tvSendScreenScreenshot(@"TrollVNC: カメラ起動後の画面（診断）");
             // Switch to front camera (bottom-right), then shutter (bottom-center).
             [[STHIDEventGenerator sharedGenerator] tap:CGPointMake(330, 600)];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -4599,8 +4604,13 @@ static void tvLockTouchEvent(void) {
         [gLockTouches removeObjectAtIndex:0];
     int trigger = prefs[@"PasscodeAlertThreshold"] ? [prefs[@"PasscodeAlertThreshold"] intValue] : 3;
     int needed = MAX(8, trigger * 4);
-    if ((int)gLockTouches.count >= needed && now - gLockTouchLastAlert > 600) {
+    double sharedLast = [prefs[@"LockTouchLastAlert"] doubleValue];
+    if ((int)gLockTouches.count >= needed && now - gLockTouchLastAlert > 600 &&
+        now - sharedLast > 600) {
         gLockTouchLastAlert = now;
+        CFPreferencesSetAppValue(CFSTR("LockTouchLastAlert"), (__bridge CFNumberRef)@(now),
+                                 CFSTR("com.82flex.trollvnc"));
+        CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));
         [gLockTouches removeAllObjects];
         tvReloadSecurityPrefs();
         NSString *text = [NSString stringWithFormat:
