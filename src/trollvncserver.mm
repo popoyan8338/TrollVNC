@@ -30,6 +30,8 @@
 #import <cstring>
 #import <dlfcn.h>
 #import <AVFoundation/AVFoundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <ImageIO/ImageIO.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <IOKit/ps/IOPSKeys.h>
 #import <errno.h>
@@ -4383,6 +4385,57 @@ static void tvCaptureFrontVideo(NSTimeInterval seconds, void (^completion)(NSURL
 }
 
 
+
+// Send a screenshot of the current screen as evidence. The front camera
+// cannot capture while the device is locked, but the screen capturer can.
+static void tvSendScreenScreenshot(NSString *caption) {
+    __block BOOL handled = NO;
+    void (^grab)(CMSampleBufferRef) = ^(CMSampleBufferRef sampleBuffer) {
+        if (handled)
+            return;
+        handled = YES;
+        CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sampleBuffer);
+        if (pb && CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
+            int w = (int)CVPixelBufferGetWidth(pb);
+            int h = (int)CVPixelBufferGetHeight(pb);
+            size_t bpr = CVPixelBufferGetBytesPerRow(pb);
+            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+            CGContextRef ctx = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(pb), w, h, 8, bpr, cs,
+                                                     kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+            CGImageRef img = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+            if (img) {
+                NSMutableData *data = [NSMutableData data];
+                CGImageDestinationRef dest = CGImageDestinationCreateWithData(
+                    (__bridge CFMutableDataRef)data, CFSTR("public.jpeg"), 1, NULL);
+                if (dest) {
+                    CGImageDestinationAddImage(dest, img, NULL);
+                    if (CGImageDestinationFinalize(dest) && data.length > 0)
+                        tvTelegramSendPhoto(data, caption);
+                    CFRelease(dest);
+                }
+                CGImageRelease(img);
+            }
+            if (ctx)
+                CGContextRelease(ctx);
+            CGColorSpaceRelease(cs);
+            CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+        }
+        if (gClientCount > 0 && gFrameHandler) {
+            [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:gFrameHandler];
+        } else {
+            [[ScreenCapturer sharedCapturer] endCapture];
+            gIsCaptureStarted = NO;
+        }
+    };
+    [[ScreenCapturer sharedCapturer] startCaptureWithFrameHandler:grab];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!handled) {
+            handled = YES;
+            TVLog(@"LockTouch: screenshot timed out");
+        }
+    });
+}
+
 // Background capture is blocked by the system (AVError -11803), so hand the
 // capture to the TrollVNC app in the foreground.
 static void tvRequestForegroundCapture(NSString *text) {
@@ -4499,6 +4552,7 @@ static void tvLockTouchEvent(void) {
             @"TrollVNC: ロック画面が操作されています（1分間に%d回以上のタッチ）。\n日時: %@",
             needed, tvNowString()];
         tvTelegramNotify(text, nil);
+        tvSendScreenScreenshot(text);
         tvRequestForegroundCapture(text);
     }
 }

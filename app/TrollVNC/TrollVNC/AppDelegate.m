@@ -172,6 +172,20 @@ static void TVHandleCaptureRequest(void) {
         return;
     if ([[NSDate date] timeIntervalSince1970] - t > 300)
         return;
+    // Behind the passcode screen the app is not active and the camera
+    // session will not start (-11803). Wait up to 30s for the app to
+    // become active (device unlocked) before giving up.
+    if ([UIApplication sharedApplication].applicationState != UIApplicationStateActive) {
+        static double waitStart = 0;
+        if (waitStart == 0)
+            waitStart = [[NSDate date] timeIntervalSince1970];
+        if ([[NSDate date] timeIntervalSince1970] - waitStart < 30) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ TVHandleCaptureRequest(); });
+            return;
+        }
+        waitStart = 0;
+    }
     CFPreferencesSetAppValue(CFSTR("CaptureHandledTime"), (__bridge CFNumberRef)reqTime,
                              CFSTR("com.82flex.trollvnc"));
     CFPreferencesAppSynchronize(CFSTR("com.82flex.trollvnc"));

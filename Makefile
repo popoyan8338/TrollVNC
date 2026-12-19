@@ -74,6 +74,7 @@ endif
 
 trollvncserver_FRAMEWORKS += Accelerate
 trollvncserver_FRAMEWORKS += AVFoundation
+trollvncserver_FRAMEWORKS += CoreGraphics ImageIO
 trollvncserver_FRAMEWORKS += CoreGraphics
 trollvncserver_FRAMEWORKS += CoreMedia
 trollvncserver_FRAMEWORKS += CoreVideo
