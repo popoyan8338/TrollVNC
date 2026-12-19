@@ -3890,7 +3890,10 @@ static void tvDoorCheckFinish(int state, BOOL isTest) {
         gDoorUnreadableStreak = 0;
         TVLog(@"DoorCheck: door is locked");
         if (isTest)
-            tvTelegramNotify(@"TrollVNC: 玄関ドア確認テスト。施錠されています。", nil);
+            tvTelegramNotify([NSString stringWithFormat:
+                                          @"TrollVNC: 玄関ドア確認テスト。施錠されています。（診断: 緑%ld 赤%ld スリープボタン%ld/%ld 終了対象%ld/%ld件・成功%ld）",
+                                          gDoorDiagGreen, gDoorDiagRed, gDoorDiagButton, gDoorDiagButtonTotal, gKillDiagMatched, gKillDiagProcs, gKillDiagKilled],
+                             nil);
         else if (isFinal)
             tvTelegramNotify(@"TrollVNC: 本日の施錠確認は終了しました。玄関ドアは施錠されています。", nil);
     } else if (state == -1) {
@@ -3955,8 +3958,13 @@ static void tvRunDoorCheck(BOOL isTest) {
                         if (isTest)
                             tvSendScreenScreenshot(@"TrollVNC: スリープ画面を検出（診断）");
                         CGFloat scale = frameW > 500 ? 2.0 : 1.0;
-                        [[STHIDEventGenerator sharedGenerator]
-                            tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.84 / scale)];
+                        for (double fy : {0.82, 0.84, 0.86}) {
+                            CGPoint pt = CGPointMake(frameW * 0.5 / scale, frameH * fy / scale);
+                            [[STHIDEventGenerator sharedGenerator] touchDown:pt];
+                            [NSThread sleepForTimeInterval:0.15];
+                            [[STHIDEventGenerator sharedGenerator] liftUp:pt];
+                            [NSThread sleepForTimeInterval:0.4];
+                        }
                         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
                                        dispatch_get_main_queue(), ^{
                                            grabFrame(attempt + 1);
@@ -4618,7 +4626,6 @@ static void tvLockTouchEvent(void) {
             needed, tvNowString()];
         tvTelegramNotify(text, nil);
         tvSendScreenScreenshot(text);
-        tvLockedCameraCapture(text);
     }
 }
 
