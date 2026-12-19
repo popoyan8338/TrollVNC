@@ -3752,6 +3752,7 @@ static BOOL tvLaunchAppByBundleId(NSString *bundleId) {
 // Counts green vs red pixels in the lock-icon region of a BGRA frame.
 // Returns 1 = locked (green), -1 = unlocked (red), 0 = unreadable.
 static long gDoorDiagGreen = 0, gDoorDiagRed = 0, gDoorDiagButton = 0, gDoorDiagButtonTotal = 0;
+static long gKillDiagProcs = 0, gKillDiagMatched = 0, gKillDiagKilled = 0;
 static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_t bytesPerRow) {
     if (!buf || width <= 0 || height <= 0 || height < width)
         return 0; // portrait only
@@ -3789,7 +3790,7 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
     // Sleep mode screen: a wide red "スリープモード解除" button near the
     // bottom. State 2 asks the caller to tap it and read again.
     long buttonRed = 0, buttonSampled = 0;
-    for (int y = (int)(height * 0.80); y < (int)(height * 0.85); y += 2) {
+    for (int y = (int)(height * 0.82); y < (int)(height * 0.855); y += 2) {
         for (int x = (int)(width * 0.20); x < (int)(width * 0.80); x += 2) {
             const uint8_t *p = buf + (size_t)y * bytesPerRow + (size_t)x * 4;
             buttonSampled++;
@@ -3799,7 +3800,7 @@ static int tvDoorStateFromFrame(const uint8_t *buf, int width, int height, size_
     }
     TVLog(@"DoorCheck: sleep button pixels red=%ld/%ld", buttonRed, buttonSampled);
     gDoorDiagButton = buttonRed; gDoorDiagButtonTotal = buttonSampled;
-    if (buttonSampled > 0 && buttonRed > buttonSampled / 2)
+    if (buttonSampled > 0 && buttonRed > buttonSampled * 2 / 5)
         return 2;
     return 0;
 }
@@ -3837,6 +3838,7 @@ static void tvTerminateAppByBundleId(NSString *bundleId) {
     } @catch (NSException *e) {
         TVLog(@"DoorCheck: FBSSystemService terminate failed %@", e);
     }
+    gKillDiagProcs = 0; gKillDiagMatched = 0; gKillDiagKilled = 0;
     // Fallback: find the app process by its executable path and kill it.
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0};
     size_t size = 0;
@@ -3847,17 +3849,26 @@ static void tvTerminateAppByBundleId(NSString *bundleId) {
         return;
     if (sysctl(mib, 4, procs, &size, NULL, 0) == 0) {
         int count = (int)(size / sizeof(struct kinfo_proc));
+        gKillDiagProcs = count;
         for (int i = 0; i < count; i++) {
             pid_t pid = procs[i].kp_proc.p_pid;
             if (pid <= 1 || pid == getpid())
                 continue;
             char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
-            if (proc_pidpath(pid, pathbuf, sizeof(pathbuf)) <= 0)
-                continue;
-            NSString *path = [NSString stringWithUTF8String:pathbuf];
-            if ([path containsString:@"SmartControlKey.app/"]) {
+            NSString *path = nil;
+            if (proc_pidpath(pid, pathbuf, sizeof(pathbuf)) > 0)
+                path = [NSString stringWithUTF8String:pathbuf];
+            char namebuf[64];
+            NSString *pname = nil;
+            if (proc_name(pid, namebuf, sizeof(namebuf)) > 0)
+                pname = [NSString stringWithUTF8String:namebuf];
+            if ([path containsString:@"SmartControlKey.app/"] ||
+                [pname isEqualToString:@"SmartControlKey"]) {
+                gKillDiagMatched++;
                 int rc = kill(pid, SIGKILL);
-                TVLog(@"DoorCheck: kill %@ pid=%d rc=%d errno=%d", path, pid, rc, errno);
+                if (rc == 0)
+                    gKillDiagKilled++;
+                TVLog(@"DoorCheck: kill %@ (%@) pid=%d rc=%d errno=%d", path, pname, pid, rc, errno);
             }
         }
     }
@@ -3893,8 +3904,8 @@ static void tvDoorCheckFinish(int state, BOOL isTest) {
         // notify from the second consecutive failure (tests always report).
         if (isTest)
             tvTelegramNotify([NSString stringWithFormat:
-                                          @"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。（診断: 緑%ld 赤%ld スリープボタン%ld/%ld）",
-                                          gDoorDiagGreen, gDoorDiagRed, gDoorDiagButton, gDoorDiagButtonTotal],
+                                          @"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。（診断: 緑%ld 赤%ld スリープボタン%ld/%ld 終了対象%ld/%ld件・成功%ld）",
+                                          gDoorDiagGreen, gDoorDiagRed, gDoorDiagButton, gDoorDiagButtonTotal, gKillDiagMatched, gKillDiagProcs, gKillDiagKilled],
                              nil);
         else if (isFinal || gDoorUnreadableStreak >= 2)
             tvTelegramNotify(@"TrollVNC: 玄関ドアの施錠状態を確認できませんでした。iPhone 8の画面とYKKアプリを確認してください。",
@@ -3940,7 +3951,7 @@ static void tvRunDoorCheck(BOOL isTest) {
                         TVLog(@"DoorCheck: sleep mode screen, tapping release button");
                         CGFloat scale = frameW > 500 ? 2.0 : 1.0;
                         [[STHIDEventGenerator sharedGenerator]
-                            tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.825 / scale)];
+                            tap:CGPointMake(frameW * 0.5 / scale, frameH * 0.84 / scale)];
                         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)),
                                        dispatch_get_main_queue(), ^{
                                            grabFrame(attempt + 1);
